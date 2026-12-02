@@ -1,0 +1,588 @@
+Pathway	Pathway_Name	Pathway_Class	Pathway_Subclass
+ko00010	Glycolysis / Gluconeogenesis	Metabolism	Carbohydrate metabolism
+ko00020	Citrate cycle (TCA cycle)	Metabolism	Carbohydrate metabolism
+ko00030	Pentose phosphate pathway	Metabolism	Carbohydrate metabolism
+ko00040	Pentose and glucuronate interconversions	Metabolism	Carbohydrate metabolism
+ko00051	Fructose and mannose metabolism	Metabolism	Carbohydrate metabolism
+ko00052	Galactose metabolism	Metabolism	Carbohydrate metabolism
+ko00053	Ascorbate and aldarate metabolism	Metabolism	Carbohydrate metabolism
+ko00061	Fatty acid biosynthesis	Metabolism	Lipid metabolism
+ko00062	Fatty acid elongation	Metabolism	Lipid metabolism
+ko00071	Fatty acid degradation	Metabolism	Lipid metabolism
+ko00073	Cutin, suberine and wax biosynthesis	Metabolism	Lipid metabolism
+ko00074	Mycolic acid biosynthesis	Metabolism	Lipid metabolism
+ko00100	Steroid biosynthesis	Metabolism	Lipid metabolism
+ko00120	Primary bile acid biosynthesis	Metabolism	Lipid metabolism
+ko00121	Secondary bile acid biosynthesis	Metabolism	Lipid metabolism
+ko00130	Ubiquinone and other terpenoid-quinone biosynthesis	Metabolism	Metabolism of cofactors and vitamins
+ko00140	Steroid hormone biosynthesis	Metabolism	Lipid metabolism
+ko00190	Oxidative phosphorylation	Metabolism	Energy metabolism
+ko00195	Photosynthesis	Metabolism	Energy metabolism
+ko00196	Photosynthesis - antenna proteins	Metabolism	Energy metabolism
+ko00220	Arginine biosynthesis	Metabolism	Amino acid metabolism
+ko00230	Purine metabolism	Metabolism	Nucleotide metabolism
+ko00232	Caffeine metabolism	Metabolism	Biosynthesis of other secondary metabolites
+ko00240	Pyrimidine metabolism	Metabolism	Nucleotide metabolism
+ko00250	Alanine, aspartate and glutamate metabolism	Metabolism	Amino acid metabolism
+ko00253	Tetracycline biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00254	Aflatoxin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00260	Glycine, serine and threonine metabolism	Metabolism	Amino acid metabolism
+ko00261	Monobactam biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00270	Cysteine and methionine metabolism	Metabolism	Amino acid metabolism
+ko00280	Valine, leucine and isoleucine degradation	Metabolism	Amino acid metabolism
+ko00290	Valine, leucine and isoleucine biosynthesis	Metabolism	Amino acid metabolism
+ko00300	Lysine biosynthesis	Metabolism	Amino acid metabolism
+ko00310	Lysine degradation	Metabolism	Amino acid metabolism
+ko00311	Penicillin and cephalosporin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00330	Arginine and proline metabolism	Metabolism	Amino acid metabolism
+ko00331	Clavulanic acid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00332	Carbapenem biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00333	Prodigiosin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00340	Histidine metabolism	Metabolism	Amino acid metabolism
+ko00350	Tyrosine metabolism	Metabolism	Amino acid metabolism
+ko00360	Phenylalanine metabolism	Metabolism	Amino acid metabolism
+ko00361	Chlorocyclohexane and chlorobenzene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00362	Benzoate degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00363	Bisphenol degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00364	Fluorobenzoate degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00365	Furfural degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00380	Tryptophan metabolism	Metabolism	Amino acid metabolism
+ko00400	Phenylalanine, tyrosine and tryptophan biosynthesis	Metabolism	Amino acid metabolism
+ko00401	Novobiocin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00402	Benzoxazinoid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00403	Indole diterpene alkaloid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00404	Staurosporine biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00405	Phenazine biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00410	beta-Alanine metabolism	Metabolism	Metabolism of other amino acids
+ko00430	Taurine and hypotaurine metabolism	Metabolism	Metabolism of other amino acids
+ko00440	Phosphonate and phosphinate metabolism	Metabolism	Metabolism of other amino acids
+ko00450	Selenocompound metabolism	Metabolism	Metabolism of other amino acids
+ko00460	Cyanoamino acid metabolism	Metabolism	Metabolism of other amino acids
+ko00470	D-Amino acid metabolism	Metabolism	Metabolism of other amino acids
+ko00480	Glutathione metabolism	Metabolism	Metabolism of other amino acids
+ko00500	Starch and sucrose metabolism	Metabolism	Carbohydrate metabolism
+ko00510	N-Glycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00511	Other glycan degradation	Metabolism	Glycan biosynthesis and metabolism
+ko00512	Mucin type O-glycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00513	Various types of N-glycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00514	Other types of O-glycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00515	Mannose type O-glycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00520	Amino sugar and nucleotide sugar metabolism	Metabolism	Glycan biosynthesis and metabolism
+ko00521	Streptomycin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00522	Biosynthesis of 12-, 14- and 16-membered macrolides	Metabolism	Metabolism of terpenoids and polyketides
+ko00523	Polyketide sugar unit biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00524	Neomycin, kanamycin and gentamicin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00525	Acarbose and validamycin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00531	Glycosaminoglycan degradation	Metabolism	Glycan biosynthesis and metabolism
+ko00532	Glycosaminoglycan biosynthesis - chondroitin sulfate / dermatan sulfate	Metabolism	Glycan biosynthesis and metabolism
+ko00533	Glycosaminoglycan biosynthesis - keratan sulfate	Metabolism	Glycan biosynthesis and metabolism
+ko00534	Glycosaminoglycan biosynthesis - heparan sulfate / heparin	Metabolism	Glycan biosynthesis and metabolism
+ko00540	Lipopolysaccharide biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00541	Biosynthesis of various nucleotide sugars	Metabolism	Glycan biosynthesis and metabolism
+ko00542	O-Antigen repeat unit biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00543	Exopolysaccharide biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00550	Peptidoglycan biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00552	Teichoic acid biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00561	Glycerolipid metabolism	Metabolism	Lipid metabolism
+ko00562	Inositol phosphate metabolism	Metabolism	Carbohydrate metabolism
+ko00563	Glycosylphosphatidylinositol (GPI)-anchor biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00564	Glycerophospholipid metabolism	Metabolism	Lipid metabolism
+ko00565	Ether lipid metabolism	Metabolism	Lipid metabolism
+ko00566	Sulfoquinovose metabolism	Metabolism	Carbohydrate metabolism
+ko00571	Lipoarabinomannan (LAM) biosynthesis	Metabolism	Glycan biosynthesis and metabolism
+ko00572	Arabinogalactan biosynthesis - Mycobacterium	Metabolism	Glycan biosynthesis and metabolism
+ko00590	Arachidonic acid metabolism	Metabolism	Lipid metabolism
+ko00591	Linoleic acid metabolism	Metabolism	Lipid metabolism
+ko00592	alpha-Linolenic acid metabolism	Metabolism	Lipid metabolism
+ko00600	Sphingolipid metabolism	Metabolism	Lipid metabolism
+ko00601	Glycosphingolipid biosynthesis - lacto and neolacto series	Metabolism	Glycan biosynthesis and metabolism
+ko00603	Glycosphingolipid biosynthesis - globo and isoglobo series	Metabolism	Glycan biosynthesis and metabolism
+ko00604	Glycosphingolipid biosynthesis - ganglio series	Metabolism	Glycan biosynthesis and metabolism
+ko00620	Pyruvate metabolism	Metabolism	Carbohydrate metabolism
+ko00621	Dioxin degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00622	Xylene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00623	Toluene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00624	Polycyclic aromatic hydrocarbon degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00625	Chloroalkane and chloroalkene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00626	Naphthalene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00627	Aminobenzoate degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00630	Glyoxylate and dicarboxylate metabolism	Metabolism	Carbohydrate metabolism
+ko00633	Nitrotoluene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00640	Propanoate metabolism	Metabolism	Carbohydrate metabolism
+ko00642	Ethylbenzene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00643	Styrene degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00650	Butanoate metabolism	Metabolism	Carbohydrate metabolism
+ko00660	C5-Branched dibasic acid metabolism	Metabolism	Carbohydrate metabolism
+ko00670	One carbon pool by folate	Metabolism	Metabolism of cofactors and vitamins
+ko00680	Methane metabolism	Metabolism	Energy metabolism
+ko00710	Carbon fixation by Calvin cycle	Metabolism	Energy metabolism
+ko00720	Other carbon fixation pathways	Metabolism	Energy metabolism
+ko00730	Thiamine metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00740	Riboflavin metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00750	Vitamin B6 metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00760	Nicotinate and nicotinamide metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00770	Pantothenate and CoA biosynthesis	Metabolism	Metabolism of cofactors and vitamins
+ko00780	Biotin metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00785	Lipoic acid metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00790	Folate biosynthesis	Metabolism	Metabolism of cofactors and vitamins
+ko00791	Atrazine degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00830	Retinol metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00860	Porphyrin metabolism	Metabolism	Metabolism of cofactors and vitamins
+ko00900	Terpenoid backbone biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00901	Indole alkaloid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00902	Monoterpenoid biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00903	Limonene degradation	Metabolism	Metabolism of terpenoids and polyketides
+ko00904	Diterpenoid biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00905	Brassinosteroid biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00906	Carotenoid biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00907	Pinene, camphor and geraniol degradation	Metabolism	Metabolism of terpenoids and polyketides
+ko00908	Zeatin biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00909	Sesquiterpenoid and triterpenoid biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00910	Nitrogen metabolism	Metabolism	Energy metabolism
+ko00920	Sulfur metabolism	Metabolism	Energy metabolism
+ko00930	Caprolactam degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00940	Phenylpropanoid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00941	Flavonoid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00942	Anthocyanin biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00943	Isoflavonoid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00944	Flavone and flavonol biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00945	Stilbenoid, diarylheptanoid and gingerol biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00946	Degradation of flavonoids	Metabolism	Biosynthesis of other secondary metabolites
+ko00950	Isoquinoline alkaloid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00960	Tropane, piperidine and pyridine alkaloid biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00965	Betalain biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00966	Glucosinolate biosynthesis	Metabolism	Biosynthesis of other secondary metabolites
+ko00970	Aminoacyl-tRNA biosynthesis	Genetic Information Processing	Translation
+ko00975	Biosynthesis of various siderophores	Metabolism	Biosynthesis of other secondary metabolites
+ko00980	Metabolism of xenobiotics by cytochrome P450	Metabolism	Xenobiotics biodegradation and metabolism
+ko00981	Insect hormone biosynthesis	Metabolism	Metabolism of terpenoids and polyketides
+ko00982	Drug metabolism - cytochrome P450	Metabolism	Xenobiotics biodegradation and metabolism
+ko00983	Drug metabolism - other enzymes	Metabolism	Xenobiotics biodegradation and metabolism
+ko00984	Steroid degradation	Metabolism	Xenobiotics biodegradation and metabolism
+ko00996	Biosynthesis of various alkaloids	Metabolism	Biosynthesis of other secondary metabolites
+ko00997	Biosynthesis of various other secondary metabolites	Metabolism	Biosynthesis of other secondary metabolites
+ko00998	Biosynthesis of various antibiotics	Metabolism	Biosynthesis of other secondary metabolites
+ko00999	Biosynthesis of various plant secondary metabolites	Metabolism	Biosynthesis of other secondary metabolites
+ko01010	Overview of biosynthetic pathways	Metabolism	Chemical structure transformation maps
+ko01040	Biosynthesis of unsaturated fatty acids	Metabolism	Lipid metabolism
+ko01051	Biosynthesis of ansamycins	Metabolism	Metabolism of terpenoids and polyketides
+ko01052	Type I polyketide structures	Metabolism	Metabolism of terpenoids and polyketides
+ko01053	Biosynthesis of siderophore group nonribosomal peptides	Metabolism	Metabolism of terpenoids and polyketides
+ko01054	Nonribosomal peptide structures	Metabolism	Metabolism of terpenoids and polyketides
+ko01055	Biosynthesis of vancomycin group antibiotics	Metabolism	Metabolism of terpenoids and polyketides
+ko01056	Biosynthesis of type II polyketide backbone	Metabolism	Metabolism of terpenoids and polyketides
+ko01057	Biosynthesis of type II polyketide products	Metabolism	Metabolism of terpenoids and polyketides
+ko01059	Biosynthesis of enediyne antibiotics	Metabolism	Metabolism of terpenoids and polyketides
+ko01060	Biosynthesis of plant secondary metabolites	Metabolism	Chemical structure transformation maps
+ko01061	Biosynthesis of phenylpropanoids	Metabolism	Chemical structure transformation maps
+ko01062	Biosynthesis of terpenoids and steroids	Metabolism	Chemical structure transformation maps
+ko01063	Biosynthesis of alkaloids derived from shikimate pathway	Metabolism	Chemical structure transformation maps
+ko01064	Biosynthesis of alkaloids derived from ornithine, lysine and nicotinic acid	Metabolism	Chemical structure transformation maps
+ko01065	Biosynthesis of alkaloids derived from histidine and purine	Metabolism	Chemical structure transformation maps
+ko01066	Biosynthesis of alkaloids derived from terpenoid and polyketide	Metabolism	Chemical structure transformation maps
+ko01070	Biosynthesis of plant hormones	Metabolism	Chemical structure transformation maps
+ko01100	Metabolic pathways	Metabolism	Global and overview maps
+ko01110	Biosynthesis of secondary metabolites	Metabolism	Global and overview maps
+ko01120	Microbial metabolism in diverse environments	Metabolism	Global and overview maps
+ko01200	Carbon metabolism	Metabolism	Global and overview maps
+ko01210	2-Oxocarboxylic acid metabolism	Metabolism	Global and overview maps
+ko01212	Fatty acid metabolism	Metabolism	Global and overview maps
+ko01220	Degradation of aromatic compounds	Metabolism	Global and overview maps
+ko01230	Biosynthesis of amino acids	Metabolism	Global and overview maps
+ko01232	Nucleotide metabolism	Metabolism	Global and overview maps
+ko01240	Biosynthesis of cofactors	Metabolism	Global and overview maps
+ko01250	Biosynthesis of nucleotide sugars	Metabolism	Global and overview maps
+ko01310	Nitrogen cycle	Metabolism	Global and overview maps
+ko01320	Sulfur cycle	Metabolism	Global and overview maps
+ko01501	beta-Lactam resistance	Human Diseases	Drug resistance: antimicrobial
+ko01502	Vancomycin resistance	Human Diseases	Drug resistance: antimicrobial
+ko01503	Cationic antimicrobial peptide (CAMP) resistance	Human Diseases	Drug resistance: antimicrobial
+ko01521	EGFR tyrosine kinase inhibitor resistance	Human Diseases	Drug resistance: antineoplastic
+ko01522	Endocrine resistance	Human Diseases	Drug resistance: antineoplastic
+ko01523	Antifolate resistance	Human Diseases	Drug resistance: antineoplastic
+ko01524	Platinum drug resistance	Human Diseases	Drug resistance: antineoplastic
+ko02010	ABC transporters	Environmental Information Processing	Membrane transport
+ko02020	Two-component system	Environmental Information Processing	Signal transduction
+ko02024	Quorum sensing	Cellular Processes	Cellular community - prokaryotes
+ko02025	Biofilm formation - Pseudomonas aeruginosa	Cellular Processes	Cellular community - prokaryotes
+ko02026	Biofilm formation - Escherichia coli	Cellular Processes	Cellular community - prokaryotes
+ko02030	Bacterial chemotaxis	Cellular Processes	Cell motility
+ko02040	Flagellar assembly	Cellular Processes	Cell motility
+ko02060	Phosphotransferase system (PTS)	Environmental Information Processing	Membrane transport
+ko03008	Ribosome biogenesis in eukaryotes	Genetic Information Processing	Translation
+ko03010	Ribosome	Genetic Information Processing	Translation
+ko03013	Nucleocytoplasmic transport	Genetic Information Processing	Translation
+ko03015	mRNA surveillance pathway	Genetic Information Processing	Translation
+ko03018	RNA degradation	Genetic Information Processing	Folding, sorting and degradation
+ko03020	RNA polymerase	Genetic Information Processing	Transcription
+ko03022	Basal transcription factors	Genetic Information Processing	Transcription
+ko03030	DNA replication	Genetic Information Processing	Replication and repair
+ko03040	Spliceosome	Genetic Information Processing	Transcription
+ko03050	Proteasome	Genetic Information Processing	Folding, sorting and degradation
+ko03060	Protein export	Genetic Information Processing	Folding, sorting and degradation
+ko03070	Bacterial secretion system	Environmental Information Processing	Membrane transport
+ko03082	ATP-dependent chromatin remodeling	Genetic Information Processing	Chromosome
+ko03083	Polycomb repressive complex	Genetic Information Processing	Chromosome
+ko03230	Viral genome structure	Genetic Information Processing	Information processing in viruses
+ko03240	Viral replication	Genetic Information Processing	Information processing in viruses
+ko03250	Viral life cycle - HIV-1	Genetic Information Processing	Information processing in viruses
+ko03258	Virion - Bacteriophage lambda	Genetic Information Processing	Information processing in viruses
+ko03259	Virion - Bacteriophages T4 and T7	Genetic Information Processing	Information processing in viruses
+ko03260	Virion - Human immunodeficiency virus	Genetic Information Processing	Information processing in viruses
+ko03261	Virion - Influenza virus	Genetic Information Processing	Information processing in viruses
+ko03262	Virion - Coronavirus	Genetic Information Processing	Information processing in viruses
+ko03263	Virion - Enterovirus	Genetic Information Processing	Information processing in viruses
+ko03264	Virion - Flavivirus and Alphavirus	Genetic Information Processing	Information processing in viruses
+ko03265	Virion - Ebolavirus, Lyssavirus and Morbillivirus	Genetic Information Processing	Information processing in viruses
+ko03266	Virion - Herpesvirus	Genetic Information Processing	Information processing in viruses
+ko03267	Virion - Adenovirus	Genetic Information Processing	Information processing in viruses
+ko03268	Virion - Orthopoxvirus	Genetic Information Processing	Information processing in viruses
+ko03271	Virion - Rotavirus	Genetic Information Processing	Information processing in viruses
+ko03272	Virion - Hepatitis viruses	Genetic Information Processing	Information processing in viruses
+ko03273	Virion - Lassa virus and SFTS virus	Genetic Information Processing	Information processing in viruses
+ko03320	PPAR signaling pathway	Organismal Systems	Endocrine system
+ko03410	Base excision repair	Genetic Information Processing	Replication and repair
+ko03420	Nucleotide excision repair	Genetic Information Processing	Replication and repair
+ko03430	Mismatch repair	Genetic Information Processing	Replication and repair
+ko03440	Homologous recombination	Genetic Information Processing	Replication and repair
+ko03450	Non-homologous end-joining	Genetic Information Processing	Replication and repair
+ko03460	Fanconi anemia pathway	Genetic Information Processing	Replication and repair
+ko04010	MAPK signaling pathway	Environmental Information Processing	Signal transduction
+ko04011	MAPK signaling pathway - yeast	Environmental Information Processing	Signal transduction
+ko04012	ErbB signaling pathway	Environmental Information Processing	Signal transduction
+ko04013	MAPK signaling pathway - fly	Environmental Information Processing	Signal transduction
+ko04014	Ras signaling pathway	Environmental Information Processing	Signal transduction
+ko04015	Rap1 signaling pathway	Environmental Information Processing	Signal transduction
+ko04016	MAPK signaling pathway - plant	Environmental Information Processing	Signal transduction
+ko04020	Calcium signaling pathway	Environmental Information Processing	Signal transduction
+ko04022	cGMP-PKG signaling pathway	Environmental Information Processing	Signal transduction
+ko04024	cAMP signaling pathway	Environmental Information Processing	Signal transduction
+ko04060	Cytokine-cytokine receptor interaction	Environmental Information Processing	Signaling molecules and interaction
+ko04061	Viral protein interaction with cytokine and cytokine receptor	Environmental Information Processing	Signaling molecules and interaction
+ko04062	Chemokine signaling pathway	Organismal Systems	Immune system
+ko04064	NF-kappa B signaling pathway	Environmental Information Processing	Signal transduction
+ko04066	HIF-1 signaling pathway	Environmental Information Processing	Signal transduction
+ko04068	FoxO signaling pathway	Environmental Information Processing	Signal transduction
+ko04070	Phosphatidylinositol signaling system	Environmental Information Processing	Signal transduction
+ko04071	Sphingolipid signaling pathway	Environmental Information Processing	Signal transduction
+ko04072	Phospholipase D signaling pathway	Environmental Information Processing	Signal transduction
+ko04075	Plant hormone signal transduction	Environmental Information Processing	Signal transduction
+ko04080	Neuroactive ligand-receptor interaction	Environmental Information Processing	Signaling molecules and interaction
+ko04081	Hormone signaling	Environmental Information Processing	Signaling molecules and interaction
+ko04082	Neuroactive ligand signaling	Environmental Information Processing	Signaling molecules and interaction
+ko04110	Cell cycle	Cellular Processes	Cell growth and death
+ko04111	Cell cycle - yeast	Cellular Processes	Cell growth and death
+ko04112	Cell cycle - Caulobacter	Cellular Processes	Cell growth and death
+ko04113	Meiosis - yeast	Cellular Processes	Cell growth and death
+ko04114	Oocyte meiosis	Cellular Processes	Cell growth and death
+ko04115	p53 signaling pathway	Cellular Processes	Cell growth and death
+ko04120	Ubiquitin mediated proteolysis	Genetic Information Processing	Folding, sorting and degradation
+ko04122	Sulfur relay system	Genetic Information Processing	Folding, sorting and degradation
+ko04130	SNARE interactions in vesicular transport	Genetic Information Processing	Folding, sorting and degradation
+ko04136	Autophagy - other	Cellular Processes	Transport and catabolism
+ko04137	Mitophagy - animal	Cellular Processes	Transport and catabolism
+ko04138	Autophagy - yeast	Cellular Processes	Transport and catabolism
+ko04139	Mitophagy - yeast	Cellular Processes	Transport and catabolism
+ko04140	Autophagy - animal	Cellular Processes	Transport and catabolism
+ko04141	Protein processing in endoplasmic reticulum	Genetic Information Processing	Folding, sorting and degradation
+ko04142	Lysosome biogenesis	Cellular Processes	Transport and catabolism
+ko04144	Endocytosis	Cellular Processes	Transport and catabolism
+ko04145	Phagocytosis	Cellular Processes	Transport and catabolism
+ko04146	Peroxisome	Cellular Processes	Transport and catabolism
+ko04148	Efferocytosis	Cellular Processes	Transport and catabolism
+ko04149	Peroxisome - yeast	Cellular Processes	Transport and catabolism
+ko04150	mTOR signaling pathway	Environmental Information Processing	Signal transduction
+ko04151	PI3K-Akt signaling pathway	Environmental Information Processing	Signal transduction
+ko04152	AMPK signaling pathway	Environmental Information Processing	Signal transduction
+ko04156	Integrated stress response (ISR) signaling pathway	Cellular Processes	Cell growth and death
+ko04210	Apoptosis	Cellular Processes	Cell growth and death
+ko04211	Longevity regulating pathway	Organismal Systems	Aging
+ko04212	Longevity regulating pathway - worm	Organismal Systems	Aging
+ko04213	Longevity regulating pathway - multiple species	Organismal Systems	Aging
+ko04214	Apoptosis - fly	Cellular Processes	Cell growth and death
+ko04215	Apoptosis - multiple species	Cellular Processes	Cell growth and death
+ko04216	Ferroptosis	Cellular Processes	Cell growth and death
+ko04217	Necroptosis	Cellular Processes	Cell growth and death
+ko04218	Cellular senescence	Cellular Processes	Cell growth and death
+ko04260	Cardiac muscle contraction	Organismal Systems	Circulatory system
+ko04261	Adrenergic signaling in cardiomyocytes	Organismal Systems	Circulatory system
+ko04270	Vascular smooth muscle contraction	Organismal Systems	Circulatory system
+ko04310	Wnt signaling pathway	Environmental Information Processing	Signal transduction
+ko04320	Dorso-ventral axis formation	Organismal Systems	Development and regeneration
+ko04330	Notch signaling pathway	Environmental Information Processing	Signal transduction
+ko04340	Hedgehog signaling pathway	Environmental Information Processing	Signal transduction
+ko04341	Hedgehog signaling pathway - fly	Environmental Information Processing	Signal transduction
+ko04350	TGF-beta signaling pathway	Environmental Information Processing	Signal transduction
+ko04360	Axon guidance	Organismal Systems	Development and regeneration
+ko04361	Axon regeneration	Organismal Systems	Development and regeneration
+ko04370	VEGF signaling pathway	Environmental Information Processing	Signal transduction
+ko04371	Apelin signaling pathway	Environmental Information Processing	Signal transduction
+ko04380	Osteoclast differentiation	Organismal Systems	Development and regeneration
+ko04382	Cornified envelope formation	Organismal Systems	Development and regeneration
+ko04390	Hippo signaling pathway	Environmental Information Processing	Signal transduction
+ko04391	Hippo signaling pathway - fly	Environmental Information Processing	Signal transduction
+ko04392	Hippo signaling pathway - multiple species	Environmental Information Processing	Signal transduction
+ko04510	Focal adhesion	Cellular Processes	Cellular community - eukaryotes
+ko04512	ECM-receptor interaction	Environmental Information Processing	Signaling molecules and interaction
+ko04514	Cell adhesion molecule (CAM) interaction	Environmental Information Processing	Signaling molecules and interaction
+ko04517	IgSF CAM signaling	Environmental Information Processing	Signaling molecules and interaction
+ko04518	Integrin signaling	Environmental Information Processing	Signaling molecules and interaction
+ko04519	Cadherin signaling	Environmental Information Processing	Signaling molecules and interaction
+ko04520	Adherens junction	Cellular Processes	Cellular community - eukaryotes
+ko04530	Tight junction	Cellular Processes	Cellular community - eukaryotes
+ko04540	Gap junction	Cellular Processes	Cellular community - eukaryotes
+ko04550	Signaling pathways regulating pluripotency of stem cells	Cellular Processes	Cellular community - eukaryotes
+ko04610	Complement and coagulation cascades	Organismal Systems	Immune system
+ko04611	Platelet activation	Organismal Systems	Immune system
+ko04612	Antigen processing and presentation	Organismal Systems	Immune system
+ko04613	Neutrophil extracellular trap formation	Organismal Systems	Immune system
+ko04614	Renin-angiotensin system	Organismal Systems	Endocrine system
+ko04620	Toll-like receptor signaling pathway	Organismal Systems	Immune system
+ko04621	NOD-like receptor signaling pathway	Organismal Systems	Immune system
+ko04622	RIG-I-like receptor signaling pathway	Organismal Systems	Immune system
+ko04623	Cytosolic DNA-sensing pathway	Organismal Systems	Immune system
+ko04624	Toll and Imd signaling pathway	Organismal Systems	Immune system
+ko04625	C-type lectin receptor signaling pathway	Organismal Systems	Immune system
+ko04626	Plant-pathogen interaction	Organismal Systems	Environmental adaptation
+ko04630	JAK-STAT signaling pathway	Environmental Information Processing	Signal transduction
+ko04640	Hematopoietic cell lineage	Organismal Systems	Immune system
+ko04650	Natural killer cell mediated cytotoxicity	Organismal Systems	Immune system
+ko04657	IL-17 signaling pathway	Organismal Systems	Immune system
+ko04658	Th1 and Th2 cell differentiation	Organismal Systems	Immune system
+ko04659	Th17 cell differentiation	Organismal Systems	Immune system
+ko04660	T cell receptor signaling pathway	Organismal Systems	Immune system
+ko04662	B cell receptor signaling pathway	Organismal Systems	Immune system
+ko04664	Fc epsilon RI signaling pathway	Organismal Systems	Immune system
+ko04666	Fc gamma R-mediated phagosome formation	Organismal Systems	Immune system
+ko04668	TNF signaling pathway	Environmental Information Processing	Signal transduction
+ko04670	Leukocyte transendothelial migration	Organismal Systems	Immune system
+ko04672	Intestinal immune network for IgA production	Organismal Systems	Immune system
+ko04710	Circadian rhythm	Organismal Systems	Environmental adaptation
+ko04711	Circadian rhythm - fly	Organismal Systems	Environmental adaptation
+ko04712	Circadian rhythm - plant	Organismal Systems	Environmental adaptation
+ko04713	Circadian entrainment	Organismal Systems	Environmental adaptation
+ko04714	Thermogenesis	Organismal Systems	Environmental adaptation
+ko04720	Long-term potentiation	Organismal Systems	Nervous system
+ko04721	Synaptic vesicle cycle	Organismal Systems	Nervous system
+ko04722	Neurotrophin signaling pathway	Organismal Systems	Nervous system
+ko04723	Retrograde endocannabinoid signaling	Organismal Systems	Nervous system
+ko04724	Glutamatergic synapse	Organismal Systems	Nervous system
+ko04725	Cholinergic synapse	Organismal Systems	Nervous system
+ko04726	Serotonergic synapse	Organismal Systems	Nervous system
+ko04727	GABAergic synapse	Organismal Systems	Nervous system
+ko04728	Dopaminergic synapse	Organismal Systems	Nervous system
+ko04730	Long-term depression	Organismal Systems	Nervous system
+ko04740	Olfactory transduction	Organismal Systems	Sensory system
+ko04742	Taste transduction	Organismal Systems	Sensory system
+ko04744	Phototransduction	Organismal Systems	Sensory system
+ko04745	Phototransduction - fly	Organismal Systems	Sensory system
+ko04750	Inflammatory mediator regulation of TRP channels	Organismal Systems	Sensory system
+ko04810	Regulation of actin cytoskeleton	Cellular Processes	Cell motility
+ko04814	Motor proteins	Cellular Processes	Cell motility
+ko04820	Cytoskeleton in muscle cells	Cellular Processes	Cell motility
+ko04910	Insulin signaling pathway	Organismal Systems	Endocrine system
+ko04911	Insulin secretion	Organismal Systems	Endocrine system
+ko04912	GnRH signaling pathway	Organismal Systems	Endocrine system
+ko04913	Ovarian steroidogenesis	Organismal Systems	Endocrine system
+ko04914	Progesterone-mediated oocyte maturation	Organismal Systems	Endocrine system
+ko04915	Estrogen signaling pathway	Organismal Systems	Endocrine system
+ko04916	Melanogenesis	Organismal Systems	Endocrine system
+ko04917	Prolactin signaling pathway	Organismal Systems	Endocrine system
+ko04918	Thyroid hormone synthesis	Organismal Systems	Endocrine system
+ko04919	Thyroid hormone signaling pathway	Organismal Systems	Endocrine system
+ko04920	Adipocytokine signaling pathway	Organismal Systems	Endocrine system
+ko04921	Oxytocin signaling pathway	Organismal Systems	Endocrine system
+ko04922	Glucagon signaling pathway	Organismal Systems	Endocrine system
+ko04923	Regulation of lipolysis in adipocytes	Organismal Systems	Endocrine system
+ko04924	Renin secretion	Organismal Systems	Endocrine system
+ko04925	Aldosterone synthesis and secretion	Organismal Systems	Endocrine system
+ko04926	Relaxin signaling pathway	Organismal Systems	Endocrine system
+ko04927	Cortisol synthesis and secretion	Organismal Systems	Endocrine system
+ko04928	Parathyroid hormone synthesis, secretion and action	Organismal Systems	Endocrine system
+ko04929	GnRH secretion	Organismal Systems	Endocrine system
+ko04930	Type II diabetes mellitus	Human Diseases	Endocrine and metabolic disease
+ko04931	Insulin resistance	Human Diseases	Endocrine and metabolic disease
+ko04932	Non-alcoholic fatty liver disease	Human Diseases	Endocrine and metabolic disease
+ko04933	AGE-RAGE signaling pathway in diabetic complications	Human Diseases	Endocrine and metabolic disease
+ko04934	Cushing syndrome	Human Diseases	Endocrine and metabolic disease
+ko04935	Growth hormone synthesis, secretion and action	Organismal Systems	Endocrine system
+ko04936	Alcoholic liver disease	Human Diseases	Endocrine and metabolic disease
+ko04940	Type I diabetes mellitus	Human Diseases	Endocrine and metabolic disease
+ko04950	Maturity onset diabetes of the young	Human Diseases	Endocrine and metabolic disease
+ko04960	Aldosterone-regulated sodium reabsorption	Organismal Systems	Excretory system
+ko04961	Endocrine and other factor-regulated calcium reabsorption	Organismal Systems	Excretory system
+ko04962	Vasopressin-regulated water reabsorption	Organismal Systems	Excretory system
+ko04964	Proximal tubule bicarbonate reclamation	Organismal Systems	Excretory system
+ko04966	Collecting duct acid secretion	Organismal Systems	Excretory system
+ko04970	Salivary secretion	Organismal Systems	Digestive system
+ko04971	Gastric acid secretion	Organismal Systems	Digestive system
+ko04972	Pancreatic secretion	Organismal Systems	Digestive system
+ko04973	Carbohydrate digestion and absorption	Organismal Systems	Digestive system
+ko04974	Protein digestion and absorption	Organismal Systems	Digestive system
+ko04975	Fat digestion and absorption	Organismal Systems	Digestive system
+ko04976	Bile secretion	Organismal Systems	Digestive system
+ko04977	Vitamin digestion and absorption	Organismal Systems	Digestive system
+ko04978	Mineral absorption	Organismal Systems	Digestive system
+ko04979	Cholesterol metabolism	Organismal Systems	Digestive system
+ko04980	Cobalamin transport and metabolism	Organismal Systems	Digestive system
+ko04981	Folate transport and metabolism	Organismal Systems	Digestive system
+ko05010	Alzheimer disease	Human Diseases	Neurodegenerative disease
+ko05012	Parkinson disease	Human Diseases	Neurodegenerative disease
+ko05014	Amyotrophic lateral sclerosis	Human Diseases	Neurodegenerative disease
+ko05016	Huntington disease	Human Diseases	Neurodegenerative disease
+ko05017	Spinocerebellar ataxia	Human Diseases	Neurodegenerative disease
+ko05020	Prion disease	Human Diseases	Neurodegenerative disease
+ko05022	Pathways of neurodegeneration - multiple diseases	Human Diseases	Neurodegenerative disease
+ko05030	Cocaine addiction	Human Diseases	Substance dependence
+ko05031	Amphetamine addiction	Human Diseases	Substance dependence
+ko05032	Morphine addiction	Human Diseases	Substance dependence
+ko05033	Nicotine addiction	Human Diseases	Substance dependence
+ko05034	Alcoholism	Human Diseases	Substance dependence
+ko05100	Bacterial invasion of epithelial cells	Human Diseases	Infectious disease: bacterial
+ko05110	Vibrio cholerae infection	Human Diseases	Infectious disease: bacterial
+ko05111	Biofilm formation - Vibrio cholerae	Cellular Processes	Cellular community - prokaryotes
+ko05120	Epithelial cell signaling in Helicobacter pylori infection	Human Diseases	Infectious disease: bacterial
+ko05130	Pathogenic Escherichia coli infection	Human Diseases	Infectious disease: bacterial
+ko05131	Shigellosis	Human Diseases	Infectious disease: bacterial
+ko05132	Salmonella infection	Human Diseases	Infectious disease: bacterial
+ko05133	Pertussis	Human Diseases	Infectious disease: bacterial
+ko05134	Legionellosis	Human Diseases	Infectious disease: bacterial
+ko05135	Yersinia infection	Human Diseases	Infectious disease: bacterial
+ko05140	Leishmaniasis	Human Diseases	Infectious disease: parasitic
+ko05142	Chagas disease	Human Diseases	Infectious disease: parasitic
+ko05143	African trypanosomiasis	Human Diseases	Infectious disease: parasitic
+ko05144	Malaria	Human Diseases	Infectious disease: parasitic
+ko05145	Toxoplasmosis	Human Diseases	Infectious disease: parasitic
+ko05146	Amoebiasis	Human Diseases	Infectious disease: parasitic
+ko05150	Staphylococcus aureus infection	Human Diseases	Infectious disease: bacterial
+ko05152	Tuberculosis	Human Diseases	Infectious disease: bacterial
+ko05160	Hepatitis C	Human Diseases	Infectious disease: viral
+ko05161	Hepatitis B	Human Diseases	Infectious disease: viral
+ko05162	Measles	Human Diseases	Infectious disease: viral
+ko05163	Human cytomegalovirus infection	Human Diseases	Infectious disease: viral
+ko05164	Influenza A	Human Diseases	Infectious disease: viral
+ko05165	Human papillomavirus infection	Human Diseases	Infectious disease: viral
+ko05166	Human T-cell leukemia virus 1 infection	Human Diseases	Infectious disease: viral
+ko05167	Kaposi sarcoma-associated herpesvirus infection	Human Diseases	Infectious disease: viral
+ko05168	Herpes simplex virus 1 infection	Human Diseases	Infectious disease: viral
+ko05169	Epstein-Barr virus infection	Human Diseases	Infectious disease: viral
+ko05170	Human immunodeficiency virus 1 infection	Human Diseases	Infectious disease: viral
+ko05171	Coronavirus disease	Human Diseases	Infectious disease: viral
+ko05200	Pathways in cancer	Human Diseases	Cancer: overview
+ko05202	Transcriptional misregulation in cancer	Human Diseases	Cancer: overview
+ko05203	Viral carcinogenesis	Human Diseases	Cancer: overview
+ko05204	Chemical carcinogenesis - DNA adducts	Human Diseases	Cancer: overview
+ko05205	Proteoglycans in cancer	Human Diseases	Cancer: overview
+ko05206	MicroRNAs in cancer	Human Diseases	Cancer: overview
+ko05207	Chemical carcinogenesis - receptor activation	Human Diseases	Cancer: overview
+ko05208	Chemical carcinogenesis - reactive oxygen species	Human Diseases	Cancer: overview
+ko05210	Colorectal cancer	Human Diseases	Cancer: specific types
+ko05211	Renal cell carcinoma	Human Diseases	Cancer: specific types
+ko05212	Pancreatic cancer	Human Diseases	Cancer: specific types
+ko05213	Endometrial cancer	Human Diseases	Cancer: specific types
+ko05214	Glioma	Human Diseases	Cancer: specific types
+ko05215	Prostate cancer	Human Diseases	Cancer: specific types
+ko05216	Thyroid cancer	Human Diseases	Cancer: specific types
+ko05217	Basal cell carcinoma	Human Diseases	Cancer: specific types
+ko05218	Melanoma	Human Diseases	Cancer: specific types
+ko05219	Bladder cancer	Human Diseases	Cancer: specific types
+ko05220	Chronic myeloid leukemia	Human Diseases	Cancer: specific types
+ko05221	Acute myeloid leukemia	Human Diseases	Cancer: specific types
+ko05222	Small cell lung cancer	Human Diseases	Cancer: specific types
+ko05223	Non-small cell lung cancer	Human Diseases	Cancer: specific types
+ko05224	Breast cancer	Human Diseases	Cancer: specific types
+ko05225	Hepatocellular carcinoma	Human Diseases	Cancer: specific types
+ko05226	Gastric cancer	Human Diseases	Cancer: specific types
+ko05230	Central carbon metabolism in cancer	Human Diseases	Cancer: overview
+ko05231	Choline metabolism in cancer	Human Diseases	Cancer: overview
+ko05235	PD-L1 expression and PD-1 checkpoint pathway in cancer	Human Diseases	Cancer: overview
+ko05310	Asthma	Human Diseases	Immune disease
+ko05320	Autoimmune thyroid disease	Human Diseases	Immune disease
+ko05321	Inflammatory bowel disease	Human Diseases	Immune disease
+ko05322	Systemic lupus erythematosus	Human Diseases	Immune disease
+ko05323	Rheumatoid arthritis	Human Diseases	Immune disease
+ko05330	Allograft rejection	Human Diseases	Immune disease
+ko05332	Graft-versus-host disease	Human Diseases	Immune disease
+ko05340	Primary immunodeficiency	Human Diseases	Immune disease
+ko05410	Hypertrophic cardiomyopathy	Human Diseases	Cardiovascular disease
+ko05412	Arrhythmogenic right ventricular cardiomyopathy	Human Diseases	Cardiovascular disease
+ko05414	Dilated cardiomyopathy	Human Diseases	Cardiovascular disease
+ko05415	Diabetic cardiomyopathy	Human Diseases	Cardiovascular disease
+ko05416	Viral myocarditis	Human Diseases	Cardiovascular disease
+ko05417	Lipid and atherosclerosis	Human Diseases	Cardiovascular disease
+ko05418	Fluid shear stress and atherosclerosis	Human Diseases	Cardiovascular disease
+ko07011	Penicillins	Drug Development	Chronology: Antiinfectives
+ko07012	Cephalosporins - parenteral agents	Drug Development	Chronology: Antiinfectives
+ko07013	Cephalosporins - oral agents	Drug Development	Chronology: Antiinfectives
+ko07014	Quinolones	Drug Development	Chronology: Antiinfectives
+ko07015	Local analgesics	Drug Development	Chronology: Nervous system agents
+ko07016	Sulfonamide derivatives - sulfa drugs	Drug Development	Chronology: Other drugs
+ko07017	Sulfonamide derivatives - diuretics	Drug Development	Chronology: Other drugs
+ko07018	Sulfonamide derivatives - hypoglycemic agents	Drug Development	Chronology: Other drugs
+ko07019	Tetracyclines	Drug Development	Chronology: Antiinfectives
+ko07020	Macrolides and ketolides	Drug Development	Chronology: Antiinfectives
+ko07021	Aminoglycosides	Drug Development	Chronology: Antiinfectives
+ko07023	Rifamycins	Drug Development	Chronology: Antiinfectives
+ko07024	HMG-CoA reductase inhibitors	Drug Development	Target-based classification: Enzymes
+ko07025	Quinolines	Drug Development	Structure-based classification
+ko07026	Antifungal agents	Drug Development	Chronology: Antiinfectives
+ko07027	Antidepressants	Drug Development	Chronology: Nervous system agents
+ko07028	Antipsychotics	Drug Development	Chronology: Nervous system agents
+ko07029	Antipsychotics - phenothiazines	Drug Development	Chronology: Nervous system agents
+ko07030	Anxiolytics	Drug Development	Chronology: Nervous system agents
+ko07031	Antipsychotics - butyrophenones	Drug Development	Chronology: Nervous system agents
+ko07032	Hypnotics	Drug Development	Chronology: Nervous system agents
+ko07033	Anticonvulsants	Drug Development	Chronology: Nervous system agents
+ko07034	Eicosanoids	Drug Development	Structure-based classification
+ko07035	Prostaglandins	Drug Development	Structure-based classification
+ko07036	Calcium channel blocking drugs	Drug Development	Target-based classification: Ion channels
+ko07037	Antiarrhythmic drugs	Drug Development	Chronology: Other drugs
+ko07038	Antiulcer drugs	Drug Development	Chronology: Other drugs
+ko07039	Opioid analgesics	Drug Development	Chronology: Nervous system agents
+ko07040	Antineoplastics - alkylating agents	Drug Development	Chronology: Antineoplastics
+ko07041	Antineoplastics - antimetabolic agents	Drug Development	Chronology: Antineoplastics
+ko07042	Antineoplastics - agents from natural products	Drug Development	Chronology: Antineoplastics
+ko07043	Antineoplastics - hormones	Drug Development	Chronology: Antineoplastics
+ko07044	Antiviral agents	Drug Development	Chronology: Antiinfectives
+ko07045	Antineoplastics - protein kinase inhibitors	Drug Development	Chronology: Antineoplastics
+ko07046	Immunosuppressive agents	Drug Development	Chronology: Other drugs
+ko07047	Osteoporosis drugs	Drug Development	Chronology: Other drugs
+ko07048	Antimigraines	Drug Development	Chronology: Other drugs
+ko07049	Antithrombosis agents	Drug Development	Chronology: Other drugs
+ko07050	Antirheumatics - DMARDs and biological agents	Drug Development	Chronology: Other drugs
+ko07051	Antidiabetics	Drug Development	Chronology: Other drugs
+ko07052	Antidyslipidemic agents	Drug Development	Chronology: Other drugs
+ko07053	Anti-HIV agents	Drug Development	Chronology: Antiinfectives
+ko07054	Antiglaucoma agents	Drug Development	Chronology: Other drugs
+ko07055	Sulfonamide derivatives - overview	Drug Development	Chronology: Other drugs
+ko07056	Agents for Alzheimer-type dementia	Drug Development	Chronology: Nervous system agents
+ko07057	Antiparkinsonian agents	Drug Development	Chronology: Nervous system agents
+ko07110	Benzoic acid family	Drug Development	Skeleton-based classification
+ko07112	1,2-Diphenyl substitution family	Drug Development	Skeleton-based classification
+ko07114	Naphthalene family	Drug Development	Skeleton-based classification
+ko07117	Benzodiazepine family	Drug Development	Skeleton-based classification
+ko07211	Serotonin receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07212	Histamine H1 receptor antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07213	Dopamine receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07214	beta-Adrenergic receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07215	alpha-Adrenergic receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07216	Catecholamine transferase inhibitors	Drug Development	Target-based classification: Enzymes
+ko07217	Renin-angiotensin system inhibitors	Drug Development	Target-based classification: Enzymes
+ko07218	HIV protease inhibitors	Drug Development	Target-based classification: Enzymes
+ko07219	Cyclooxygenase inhibitors	Drug Development	Target-based classification: Enzymes
+ko07220	Cholinergic and anticholinergic drugs	Drug Development	Target-based classification: G protein-coupled receptors
+ko07221	Nicotinic cholinergic receptor antagonists	Drug Development	Target-based classification: Ion channels
+ko07222	Peroxisome proliferator-activated receptor (PPAR) agonists	Drug Development	Target-based classification: Nuclear receptors
+ko07223	Retinoic acid receptor (RAR) and retinoid X receptor (RXR) agonists/antagonists	Drug Development	Target-based classification: Nuclear receptors
+ko07224	Opioid receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07225	Glucocorticoid and mineralocorticoid receptor agonists/antagonists	Drug Development	Target-based classification: Nuclear receptors
+ko07226	Progesterone, androgen and estrogen receptor agonists/antagonists	Drug Development	Target-based classification: Nuclear receptors
+ko07227	Histamine H2/H3 receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07228	Eicosanoid receptor agonists/antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07229	Angiotensin receptor and endothelin receptor antagonists	Drug Development	Target-based classification: G protein-coupled receptors
+ko07230	GABA-A receptor agonists/antagonists	Drug Development	Target-based classification: Ion channels
+ko07231	Sodium channel blocking drugs	Drug Development	Target-based classification: Ion channels
+ko07232	Potassium channel blocking and opening drugs	Drug Development	Target-based classification: Ion channels
+ko07233	Ion transporter inhibitors	Drug Development	Target-based classification: Transporters
+ko07234	Neurotransmitter transporter inhibitors	Drug Development	Target-based classification: Transporters
+ko07235	N-Methyl-D-aspartic acid (NMDA) receptor antagonists	Drug Development	Target-based classification: Ion channels

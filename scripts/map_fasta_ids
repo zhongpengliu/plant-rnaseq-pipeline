@@ -1,0 +1,105 @@
+#!/usr/bin/env perl
+# Based on the supplied map_fasta_ids: map FASTA headers on output copies.
+# Also check that each selected transcript has exactly one output sequence.
+use strict;
+use warnings;
+use Getopt::Long;
+my %opt = ('id-type' => 'transcript');
+GetOptions(\%opt, 'selected=s', 'input=s', 'output=s', 'id-type=s',
+    'protein-map=s', 'protein-selection=s', 'exact', 'help') or die "Invalid options\n";
+die "Usage: perl map_fasta_ids --selected TABLE --input FASTA --output FASTA\n"
+    if $opt{help} || grep { !$opt{$_} } qw(selected input output);
+die "Invalid id-type\n" unless $opt{'id-type'} =~ /^(transcript|gene|protein)$/;
+
+sub table {
+    my ($path, @required) = @_;
+    open my $in, '<', $path or die "Cannot read $path: $!\n";
+    my $head = <$in> // die "Empty table: $path\n";
+    $head =~ s/\r?\n$//;
+    my @columns = split /\t/, $head, -1;
+    my %columns = map { $_ => 1 } @columns;
+    die "Repeated table column: $path\n" if keys(%columns) != @columns;
+    die "Missing table column $_: $path\n" for grep { !$columns{$_} } @required;
+    my @rows;
+    while (my $line = <$in>) {
+        $line =~ s/\r?\n$//;
+        next unless length $line;
+        my @values = split /\t/, $line, -1;
+        die "Wrong table field count: $path\n" unless @values == @columns;
+        my %row; @row{@columns} = @values;
+        push @rows, \%row;
+    }
+    return @rows;
+}
+
+my (%selected, %gene);
+for my $row (table($opt{selected}, qw(gene_id transcript_id cds_length))) {
+    my ($gid, $tid) = @{$row}{qw(gene_id transcript_id)};
+    die "Repeated selected gene/transcript\n" if exists $selected{$tid} || exists $gene{$gid};
+    $selected{$tid} = $row; $gene{$gid} = $tid;
+}
+die "No selected transcripts\n" unless keys %selected;
+my %mapping;
+if ($opt{'protein-map'}) {
+    my @required = qw(source_id gene_id);
+    push @required, 'transcript_id' unless $opt{'id-type'} eq 'transcript';
+    for my $row (table($opt{'protein-map'}, @required)) {
+        my $source = $row->{source_id};
+        my $tid = $row->{transcript_id} || ($opt{'id-type'} eq 'transcript' ? $source : '');
+        die "Repeated protein-map source_id: $source\n" if exists $mapping{$source};
+        die "Protein-map ID type disagrees for $source\n"
+            if ($opt{'id-type'} eq 'transcript' && $source ne $tid)
+            || ($opt{'id-type'} eq 'gene' && $source ne $row->{gene_id});
+        die "Protein-map gene_id/transcript_id disagrees for $source\n"
+            if exists $selected{$tid} && $row->{gene_id} ne $selected{$tid}{gene_id};
+        $mapping{$source} = $tid;
+    }
+} elsif ($opt{'id-type'} ne 'transcript') {
+    die "Gene/protein IDs require protein-map with transcript_id\n";
+}
+
+my (%seen, %sequence, %source_id);
+sub store {
+    my ($id, $seq) = @_;
+    return unless defined $id;
+    die "Duplicate FASTA ID: $id\n" if $seen{$id}++;
+    my $tid = $opt{'protein-map'} ? $mapping{$id} : $id;
+    if (!defined $tid || !exists $selected{$tid}) {
+        die "Unexpected extracted FASTA ID: $id\n" if $opt{exact};
+        return;
+    }
+    die "Multiple sequences for selected transcript $tid\n" if exists $sequence{$tid};
+    $seq = uc $seq;
+    if ($opt{'protein-selection'}) {
+        $seq =~ s/\*$//;
+        die "Internal stop codon in protein $id\n" if $seq =~ /\*/;
+    }
+    die "Empty selected FASTA sequence: $id\n" unless length $seq;
+    $sequence{$tid} = $seq; $source_id{$tid} = $id;
+}
+open my $in, '<', $opt{input} or die "Cannot read $opt{input}: $!\n";
+my ($id, $seq);
+while (my $line = <$in>) {
+    if ($line =~ /^>(\S+)/) { store($id, $seq); $id = $1; $seq = ''; }
+    elsif ($line =~ /\S/) {
+        die "Sequence before FASTA header\n" unless defined $id;
+        $line =~ s/\s+//g; $seq .= $line;
+    }
+}
+store($id, $seq);
+die "Missing selected transcript $_\n" for grep { !exists $sequence{$_} } sort keys %selected;
+open my $out, '>', $opt{output} or die "Cannot write $opt{output}: $!\n";
+for my $gid (sort keys %gene) {
+    print $out ">$gid\n";
+    my $s = $sequence{$gene{$gid}};
+    while (length $s) { print $out substr($s, 0, 80, ''), "\n"; }
+}
+if ($opt{'protein-selection'}) {
+    open my $report, '>', $opt{'protein-selection'} or die "Cannot write protein selection: $!\n";
+    print $report "gene_id\tsource_id\taa_length\ttranscript_id\tcds_length\n";
+    for my $gid (sort keys %gene) {
+        my $tid = $gene{$gid};
+        print $report join("\t", $gid, $source_id{$tid}, length($sequence{$tid}),
+            $tid, $selected{$tid}{cds_length}), "\n";
+    }
+}

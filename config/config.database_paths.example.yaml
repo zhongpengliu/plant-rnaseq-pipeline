@@ -1,0 +1,85 @@
+# 配置阅读说明：参数后的值决定运行，#开头的文字仅供解释，不参与计算。
+# 相对路径以项目config.yaml所在目录为基准；支持开头的~和已定义的环境变量。
+# ~展开为运行账号的主目录，例如 ~/tmp 仍可能位于共享存储，不能等同于节点本地 /tmp。
+# true=开启对应选项；false=关闭；null=未提供值/自动处理（具体含义看各字段）；[]=空列表。
+# 示例数字用于说明，不覆盖实际字段。修改参数前看它影响哪一步；仅改注释不会改变分析方法。
+# 配置块的排列便于填写，不代表执行顺序；实际顺序由Snakefile的输入/输出依赖决定。
+# 本文件只有数据库配置片段，不能单独运行；将对应字段值与注释填入项目完整config.yaml。
+
+# eggNOG 5：用官方 mapper v2.1.15 和 eggNOG 5 数据，固定使用 DIAMOND。
+# 5与7的注释、OrgDB和分类结果分别保存，不把两版数据库混用。
+# 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v2.1.15
+eggnog5:
+
+  # eggNOG 5 配套数据库所在目录；需要 eggnog.db、eggnog.taxa.db、eggnog_proteins.dmnd。
+  # 填写存放数据库的目录，不是其中某一个文件。
+  database_dir: /path/to/eggnog5_5.0.2
+
+  # 可转移功能注释的同源群分类范围；33090=绿色植物，2759=真核生物。
+  # v2允许逗号分隔列表；在允许范围中默认选可用的较窄同源群层级。
+  # 此列表不是先跑一次植物、再跑一次真核；也不等于把整个搜索数据库只保留植物。
+  # 换物种时核对供体范围，两个号按字符串保留引号。
+  tax_scope: '33090,2759'
+
+  # DIAMOND 搜索灵敏度，对应 --sensmode；这里采用 ultra-sensitive。
+  # 数值型 MMseqs 灵敏度不用于此字段。常用模式有 fast / sensitive / very-sensitive / ultra-sensitive。
+  # 更高灵敏度通常更费时，有助于寻找较远同源蛋白；匹配仍须通过 E-value 等条件。
+  sensitivity: ultra-sensitive
+
+  # 匹配的 E-value 上限；1.0e-5 等于0.00001，是科学计数法。
+  # 同一值用于搜索及 seed_ortholog_evalue 筛选；E-value 越小通常要求匹配证据越强。
+  # 降低上限会更严格，可能减少可注释基因；它不是百分比或基因表达量。
+  evalue: 1.0e-5
+
+  # GO 供体证据筛选，对应 --go_evidence；non-electronic 排除供体的电子推断证据。
+  # 常用可选值为 non-electronic / experimental / all；experimental 更限定于实验类证据。
+  # 即使供体有实验依据，自动转移到你的目标基因后仍是计算预测，本模板记录 IEA。
+  go_evidence: non-electronic
+
+# eggNOG 7：使用固定官方 mapper v3.0.0-beta6 及其配套数据库。
+# DIAMOND / MMseqs2 负责找相似蛋白，后续使用同一版官方功能注释流程。
+# v3没有本配置的 eggNOG5 go_evidence 参数，不能直接照搬5的所有软件选项。
+# 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v3.0.0-beta6
+eggnog7:
+
+  # eggNOG 7 官方数据库目录；包含注释库、分类库及所选搜索方式的库。
+  # diamond 需要 eggnog_proteins.dmnd；mmseqs 需要 mmseqs/mmseqs.db 及配套文件。
+  # 两套搜索库可放在同一目录；旧版7的单独 .dmnd + master table 不能替代官方配套数据。
+  database_dir: /path/to/eggnog7_mapper_3.0
+
+  # 本次数据库副本和搜索/注释临时文件的工作目录，流程自动建临时子目录并在结束后清理。
+  # 优先使用节点本地盘，减少共享存储上的随机数据库查询；原数据库不删除。
+  # DIAMOND建议预留约60 GB、MMseqs2约100 GB可用磁盘，实际需求取决于库和数据。
+  # 这些是磁盘空间建议，不是内存或软件硬性最低要求。
+  # ~/tmp 表示用户主目录下的tmp，与 /tmp 不同；加~不会让共享盘自动变成本地盘，可用df -hT核对。
+  scratch_dir: /tmp/rnaseq-eggnog7
+
+  # diamond / mmseqs：选择eggNOG7的蛋白搜索软件，不改变5的固定DIAMOND分支。
+  # diamond 使用下面的 sensitivity；mmseqs 使用 mmseqs_sensitivity，需对应搜索数据库。
+  # 不同软件找到的种子匹配可能不同，不能保证两种方法输出完全相同。
+  # mmseqs 默认仍申请全部总线程/总内存预算，不使用 annotation_threads / eggnog7_memory_mb。
+  # 如需限制，可在 resources.eggnog7_mmseqs_threads / eggnog7_mmseqs_memory_mb 填写正整数上限；
+  # 留空、null 或 0 表示不设上限，行为与原来一致。
+  search_method: diamond
+
+  # 功能注释使用的分类范围；33090为绿色植物，适合当前植物项目。
+  # 本固定v3版本接收一个分类号或名称；不接受5那样的逗号列表。
+  # 这是注释转移范围，与参考物种 tax_id 和搜索灵敏度分开设置。
+  tax_scope: '33090'
+
+  # 仅 search_method=diamond 时生效，对应 --dmnd_sensmode。
+  # 常用 fast / sensitive / very-sensitive / ultra-sensitive；本模板固定关闭DIAMOND逐级迭代。
+  # 因此DIAMOND单次使用所填灵敏度；更高模式通常更慢，但可寻找较远同源匹配。
+  sensitivity: ultra-sensitive
+
+  # 仅 search_method=mmseqs 时生效，对应 mapper 的 --final_sens（最终搜索灵敏度）。
+  # 默认终点为7；软件默认从3开始、分3轮逐步提高，未找到合格匹配的查询再进入下一轮。
+  # 值越高通常搜索更敏感、更费时；7.5是MMseqs官方高灵敏度参考值，不是软件强制最高值。
+  # 这个值不是线程数、迭代次数或百分比，也不能与DIAMOND模式名直接一一换算。
+  # MMseqs依据：https://github.com/soedinglab/MMseqs2/blob/18-8cc5c/src/commons/Parameters.cpp
+  mmseqs_sensitivity: 7
+
+  # E-value 上限；1.0e-5=0.00001，值越小通常越严格。
+  # 同一值传给搜索 --evalue 和注释匹配 --annot_evalue；与灵敏度参数共同决定接受的匹配。
+  # 提高灵敏度不等于放宽此门槛，二者作用不同。
+  evalue: 1.0e-5

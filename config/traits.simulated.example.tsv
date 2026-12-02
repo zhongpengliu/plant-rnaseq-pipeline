@@ -1,0 +1,5 @@
+sample_id	trait_1	trait_2
+control_1	10.0	0.50
+control_2	10.2	0.52
+treated_1	14.0	0.80
+treated_2	13.8	0.78

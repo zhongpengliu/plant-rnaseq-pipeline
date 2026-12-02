@@ -1,0 +1,61 @@
+# Local project files and secrets (templates stay in the repo)
+config/config.yaml
+config/samples.tsv
+config/contrasts.tsv
+config/traits.tsv
+config/sample_info.tsv
+config/project.env
+
+# Runtime environments (install with install_envs.sh / install_pathway_pub_env.sh)
+.pixi/
+.venv/
+.venv*/
+.venv_pathway_pub/
+.cytoscape_plot_env/
+tools/pixi/
+
+# Workflow outputs and caches
+results/
+logs/
+.snakemake/
+.cache/
+state/
+*.swp
+*.tmp
+.DS_Store
+._*
+
+# Python / R leftovers
+__pycache__/
+*.pyc
+.pytest_cache/
+*.Rhistory
+*.RData
+*.rds
+
+# Large biological data (never commit these)
+*.bam
+*.bai
+*.csi
+*.fq
+*.fq.gz
+*.fastq
+*.fastq.gz
+*.fna
+*.fa
+*.fa.gz
+*.fasta
+*.fasta.gz
+*.gff
+*.gff3
+*.gtf
+*.dmnd
+*.sbt
+*.ht2
+*.ht2l
+
+# Keep bundled fonts and documentation figures
+!resources/fonts/**/*.otf
+!resources/fonts/**/*.ttf
+!scripts/pathway_pub/fonts/**/*.ttf
+!docs/plot_previews/**

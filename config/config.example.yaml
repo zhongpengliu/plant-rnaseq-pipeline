@@ -1,0 +1,725 @@
+# 配置阅读说明：参数后的值决定运行，#开头的文字仅供解释，不参与计算。
+# 复制完整示例为项目config.yaml，先填写CHANGE_ME及实际文件路径，再运行metadata/dry-run。
+# 相对路径以项目config.yaml所在目录为基准；支持开头的~和已定义的环境变量。
+# ~展开为运行账号的主目录，例如 ~/tmp 仍可能位于共享存储，不能等同于节点本地 /tmp。
+# true=开启对应选项；false=关闭；null=未提供值/自动处理（具体含义看各字段）；[]=空列表。
+# 示例数字用于说明，不覆盖实际字段。修改参数前看它影响哪一步；仅改注释不会改变分析方法。
+# 配置块的排列便于填写，不代表执行顺序；实际顺序由Snakefile的输入/输出依赖决定。
+
+# 项目名称，便于你识别不同物种或实验，可自行改名。
+# 当前分析命令不读取此字段；它不决定样本分组或结果文件的前缀。
+project_id: CHANGE_ME
+
+# metadata.sh 扫描原始双端 FASTQ 的目录。
+# null 表示未在这里填写；需要按后缀找文件时用 --raw-dir 提供目录。
+# 信息表每个样本已直接填写read1/read2时，可不扫描原始目录。
+# 正式分析从 samples.tsv 读取每对 FASTQ 的路径，不直接扫描本目录。
+raw_dir: null
+
+# 生成样本表和比较表：不同文件名和实验共用同一个 metadata.sh。
+# 此段只控制 metadata 生成；正式分析仍读取下面的 samples / contrasts。
+metadata:
+
+  # null：沿用旧文件名分组规则，例如 treated-1-1、treated-1-2 都属于 treated_1。
+  # 填写 TAB 信息表路径：按你填写的 condition 分组，不从送样编号猜处理。
+  # 信息表必填 sample_id / condition；tissue、time、batch 等附加列保留到样本表。
+  # sample_id和condition用英文字母或数字开头，后续允许字母、数字、下划线、点、短横线；不含空格或中文。
+  # 可同时提供 read1 / read2 两列直接指定文件；每行两端一起填写，或一起留空后按后缀查找。
+  # 信息表路径及表内相对 FASTQ 路径均以项目 config.yaml 所在目录为基准。
+  sample_info: null
+
+  # 原始 R1 文件后缀；去掉后缀后须与 sample_id 精确一致。
+  # 例如 sample_id=control_1 时，默认查找 control_1_1.fq.gz。
+  # 文件为 control_1_R1.fastq.gz 时改成 _R1.fastq.gz；命令行 --r1-suffix 优先。
+  # 显式填写 read1/read2 的样本直接使用路径，不依赖后缀配对。
+  r1_suffix: _1.fq.gz
+
+  # 与 R1 配对的 R2 后缀；例如 _2.fq.gz 或 _R2.fastq.gz。
+  # 命令行 --r2-suffix 优先；每个样本必须同时存在唯一一份 R1 和 R2。
+  r2_suffix: _2.fq.gz
+
+  # []：所有不同 condition 生成双向两两比较；9组得到9×8=72条比较。
+  # [tissue, time]：只比较组织和时间都相同的不同 condition，仍保留两个方向。
+  # 限定列必须在信息表中有值，不能空白；每个 condition 只能对应一套限定列组合。
+  # 例如 Root_Salt_1h 与 Root_CK_1h 可比，不与 Shoot_CK_1h 或 Root_CK_6h 配对。
+  # 没有匹配对照的组仍保留样本，但不会凭空生成比较；此项不拆分 DESeq2 模型。
+  compare_within: []
+
+  # 额外指定比较；[]表示不补充，已有compare_within规则照常生效。
+  # 每项写一对condition：[分子组, 分母组]；脚本自动生成两个方向，与已有比较去重。
+  # 例如[[Root_Salt_6d, Root_CK_0h]]补充6天盐处理相对0小时基线及其反向。
+  # 这对比较不受compare_within限制；跨时间差异同时涉及时间和处理，不能等同于同时间盐效应。
+  # 两个condition都必须在本次信息表中存在；此项只补比较，不修改样本分组或模型。
+  extra_comparisons: []
+
+# 样本表路径，真正 TAB 分隔；必需列为 sample_id / read1 / read2 / condition。
+# 信息表中的附加列也会保留，可供模型或后续分析使用。
+# 每对 FASTQ 保留为一个样本；末尾重复编号不代表把样本取平均。
+# 相对路径从项目 config.yaml 所在目录出发，不从当前终端目录出发。
+samples: samples.tsv
+
+# 比较表路径，列为 contrast_id / factor / numerator / denominator。
+# 比较方向为 numerator 相对于 denominator；正 log2FC 表示分子组更高。
+# 例如 treated_vs_control 的分子 treated、分母 control；实际倍数=2^log2FC，log2FC=3为8倍。
+# metadata.sh 在 metadata.compare_within 指定范围内生成双向比较；[]时9组生成72个比较。
+contrasts: contrasts.tsv
+
+# 按真实建库信息填写文库链特异性：unstranded / FR / RF。
+# unstranded=非链特异性；FR=第一端与转录本同向；RF=第一端与转录本反向。
+# 此值同时传给 HISAT2，并换算为 featureCounts 的 -s 0 / 1 / 2。
+# 不是片段左右位置的简称；不能只根据文件名猜测。
+# 常见对应：dUTP 法（TruSeq Stranded、NEBNext Ultra II Directional 等）→ RF；
+# 连接法（如 ScriptSeq、SOLiD）→ FR。注意 TopHat 的 fr-firststrand 对应这里的 RF，勿按字面填 FR。
+# 不确定时取一个 BAM 分别用 featureCounts -s 1 / -s 2 试计数：Assigned 明显更高者即正确方向
+# （-s 1 → FR，-s 2 → RF）；两者接近则为 unstranded。
+library_type: CHANGE_ME
+
+# 排序 BAM 的索引格式，支持 bai / csi；二者用于定位数据，不改变比对结果。
+# BAI 的单条参考坐标范围有限；参考序列超过2^29 bp（536870912 bp，约5.37亿bp）时用 CSI。
+# CSI 支持长染色体；参考序列超过 BAI 上限时改用 CSI。更换物种时核对染色体长度及下游兼容性。
+bam_index_format: csi
+
+# HISAT2 比对选项。
+hisat2:
+
+  # 是否给 HISAT2 提供已知剪接位点：true / false。
+  # true：从 results/reference/genes.gtf（完整计数注释）提取剪接位点，比对时加 --known-splicesite-infile，
+  #   对有注释的物种可提高跨内含子 reads 的比对准确性；不占额外内存，仍使用同一份基因组索引，无需重建。
+  # false：与旧版一致，只靠 reads 自身发现剪接位点。
+  # 改动此项会改变比对结果，所有样本的比对及下游（计数、差异、富集等）都会重跑；建议整个项目保持一致。
+  # 官方依据：https://daehwankimlab.github.io/hisat2/manual/
+  known_splice_sites: false
+
+# 参考准备：完整注释用于基因计数，代表 CDS/蛋白用于功能注释。
+# 每转录本累加全部 CDS 片段长度，每基因选总长最大者，再由 gffread 拼接 CDS 并翻译。
+# 不是选择最长单个 CDS 片段，也不是按含 UTR 的 mRNA 总长度选择。
+# 官方依据：https://github.com/gpertea/gffread
+reference:
+
+  # 参考基因组 FASTA 路径，供序列提取和 HISAT2 建索引；建议提供未压缩 FASTA。
+  # 必须与下面注释使用同一参考版本和染色体名称。
+  genome: /absolute/path/genome.fa
+
+  # 完整 GTF 或 GFF3 注释路径，可提供 .gz。
+  # 完整注释转换出的 genes.gtf 用于计数；筛最长 CDS 不会把计数注释缩成代表转录本。
+  annotation: /absolute/path/annotation.gtf
+
+  # auto / gtf / gff3；auto 按注释属性格式判断。
+  # 已明确输入格式时可直接填 gtf 或 gff3，避免把文件扩展名当作内容保证。
+  annotation_format: auto
+
+  # null：根据基因组和注释自动提取代表 CDS，并整体翻译蛋白。
+  # 填写已有蛋白 FASTA 路径：使用提供的序列，但仍按注释选择最长 CDS 转录本。
+  # 已有蛋白必须能对应所选转录本；不能只用与当前参考无对应关系的蛋白文件。
+  protein: null
+
+  # null：未提供映射；蛋白 ID 直接是注释 transcript_id 时可不填。
+  # 已有蛋白的 gene / protein ID 模式必须填 TAB 映射表，包含 source_id / gene_id / transcript_id。
+  # source_id 是 FASTA 标题的首个 ID；gene_id、transcript_id 必须对应当前注释。
+  # transcript 模式提供映射时至少需 source_id / gene_id；建议仍保留三个完整字段。
+  protein_map: null
+
+  # 仅在提供已有蛋白时解释 FASTA ID：transcript / gene / protein。
+  # transcript：直接匹配注释转录本 ID；gene 或 protein：通过上面的映射确定所选转录本。
+  # 不同模式最终统一输出 gene_id，方便与 counts 和差异结果对应。
+  protein_id_type: transcript
+
+  # 目标物种的 NCBI Taxonomy ID，用于自建 OrgDB 的物种信息。
+  # 填写具体物种号；它与 eggNOG 的 tax_scope（供体同源群范围）不是同一个用途。
+  tax_id: CHANGE_ME
+
+  # 目标物种的拉丁属名，用于自建 OrgDB，例如 Arabidopsis。
+  genus: CHANGE_ME
+
+  # 目标物种的拉丁种加词，用于自建 OrgDB，例如 thaliana。
+  # 属名与种加词分别填写，更换物种时与 tax_id 一起核对。
+  species: CHANGE_ME
+
+# eggNOG 5：用官方 mapper v2.1.15 和 eggNOG 5 数据，固定使用 DIAMOND。
+# 5与7的注释、OrgDB和分类结果分别保存，不把两版数据库混用。
+# 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v2.1.15
+eggnog5:
+
+  # eggNOG 5 配套数据库所在目录；需要 eggnog.db、eggnog.taxa.db、eggnog_proteins.dmnd。
+  # 填写存放数据库的目录，不是其中某一个文件。
+  database_dir: /absolute/path/eggnog5_5.0.2
+
+  # 可转移功能注释的同源群分类范围；33090=绿色植物，2759=真核生物。
+  # v2允许逗号分隔列表；在允许范围中默认选可用的较窄同源群层级。
+  # 此列表不是先跑一次植物、再跑一次真核；也不等于把整个搜索数据库只保留植物。
+  # 换物种时核对供体范围，两个号按字符串保留引号。
+  tax_scope: '33090,2759'
+
+  # DIAMOND 搜索灵敏度，对应 --sensmode；这里采用 ultra-sensitive。
+  # 数值型 MMseqs 灵敏度不用于此字段。常用模式有 fast / sensitive / very-sensitive / ultra-sensitive。
+  # 更高灵敏度通常更费时，有助于寻找较远同源蛋白；匹配仍须通过 E-value 等条件。
+  sensitivity: ultra-sensitive
+
+  # 匹配的 E-value 上限；1.0e-5 等于0.00001，是科学计数法。
+  # 同一值用于搜索及 seed_ortholog_evalue 筛选；E-value 越小通常要求匹配证据越强。
+  # 降低上限会更严格，可能减少可注释基因；它不是百分比或基因表达量。
+  evalue: 1.0e-5
+
+  # GO 供体证据筛选，对应 --go_evidence；non-electronic 排除供体的电子推断证据。
+  # 常用可选值为 non-electronic / experimental / all；experimental 更限定于实验类证据。
+  # 即使供体有实验依据，自动转移到你的目标基因后仍是计算预测，本模板记录 IEA。
+  go_evidence: non-electronic
+
+# eggNOG 7：使用固定官方 mapper v3.0.0-beta6 及其配套数据库。
+# DIAMOND / MMseqs2 负责找相似蛋白，后续使用同一版官方功能注释流程。
+# v3没有本配置的 eggNOG5 go_evidence 参数，不能直接照搬5的所有软件选项。
+# 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v3.0.0-beta6
+eggnog7:
+
+  # eggNOG 7 官方数据库目录；包含注释库、分类库及所选搜索方式的库。
+  # diamond 需要 eggnog_proteins.dmnd；mmseqs 需要 mmseqs/mmseqs.db 及配套文件。
+  # 两套搜索库可放在同一目录；旧版7的单独 .dmnd + master table 不能替代官方配套数据。
+  database_dir: /absolute/path/eggnog7_mapper_3.0
+
+  # 本次数据库副本和搜索/注释临时文件的工作目录，流程自动建临时子目录并在结束后清理。
+  # 优先使用节点本地盘，减少共享存储上的随机数据库查询；原数据库不删除。
+  # DIAMOND建议预留约60 GB、MMseqs2约100 GB可用磁盘，实际需求取决于库和数据。
+  # 这些是磁盘空间建议，不是内存或软件硬性最低要求。
+  # ~/tmp 表示用户主目录下的tmp，与 /tmp 不同；加~不会让共享盘自动变成本地盘，可用df -hT核对。
+  scratch_dir: /tmp/rnaseq-eggnog7
+
+  # diamond / mmseqs：选择eggNOG7的蛋白搜索软件，不改变5的固定DIAMOND分支。
+  # diamond 使用下面的 sensitivity；mmseqs 使用 mmseqs_sensitivity，需对应搜索数据库。
+  # 不同软件找到的种子匹配可能不同，不能保证两种方法输出完全相同。
+  # mmseqs 默认仍申请全部总线程/总内存预算，不使用 annotation_threads / eggnog7_memory_mb。
+  # 如需限制，可在 resources.eggnog7_mmseqs_threads / eggnog7_mmseqs_memory_mb 填写正整数上限；
+  # 留空、null 或 0 表示不设上限，行为与原来一致。
+  search_method: diamond
+
+  # 功能注释使用的分类范围；33090为绿色植物，适合当前植物项目。
+  # 本固定v3版本接收一个分类号或名称；不接受5那样的逗号列表。
+  # 这是注释转移范围，与参考物种 tax_id 和搜索灵敏度分开设置。
+  tax_scope: '33090'
+
+  # 仅 search_method=diamond 时生效，对应 --dmnd_sensmode。
+  # 常用 fast / sensitive / very-sensitive / ultra-sensitive；本模板固定关闭DIAMOND逐级迭代。
+  # 因此DIAMOND单次使用所填灵敏度；更高模式通常更慢，但可寻找较远同源匹配。
+  sensitivity: ultra-sensitive
+
+  # 仅 search_method=mmseqs 时生效，对应 mapper 的 --final_sens（最终搜索灵敏度）。
+  # 默认终点为7；软件默认从3开始、分3轮逐步提高，未找到合格匹配的查询再进入下一轮。
+  # 值越高通常搜索更敏感、更费时；7.5是MMseqs官方高灵敏度参考值，不是软件强制最高值。
+  # 这个值不是线程数、迭代次数或百分比，也不能与DIAMOND模式名直接一一换算。
+  # MMseqs依据：https://github.com/soedinglab/MMseqs2/blob/18-8cc5c/src/commons/Parameters.cpp
+  mmseqs_sensitivity: 7
+
+  # E-value 上限；1.0e-5=0.00001，值越小通常越严格。
+  # 同一值传给搜索 --evalue 和注释匹配 --annot_evalue；与灵敏度参数共同决定接受的匹配。
+  # 提高灵敏度不等于放宽此门槛，二者作用不同。
+  evalue: 1.0e-5
+
+# DESeq2：过滤后的原始 counts，全部输入样本建模一次，再按比较表提取各比较。
+# 不是把27样本合成一组，仍保留每个样本及其condition；不用TPM/TMM做差异检验。
+# 预过滤：只保留全部样本总原始counts>20的基因；没有可配置的DE min_count / min_samples。
+# 详细规则、与counts-TMM/WGCNA过滤的区别、停用书中“每个样本>0”的原因见 README.zh-CN.md「表达量与差异分析」；原代码以注释保留在 scripts/run_deseq2.R。
+# 官方依据：https://bioconductor.org/packages/3.22/bioc/vignettes/DESeq2/inst/doc/DESeq2.html
+differential_expression:
+
+  # 设计公式引用 samples.tsv 的列；~ condition 表示按处理分组解释计数差异。
+  # 可写 ~ batch + condition 或 ~ subject + condition，但样本表必须有真实对应列，因素不能完全混淆。
+  # 当前脚本把公式涉及的列都转为分类变量，不直接按连续数值协变量建模。
+  # 加batch只在DE模型中考虑批次，不自动从PCA或独立WGCNA数据扣除批次。
+  design: '~ condition'
+
+  # 显著性阈值，传给 DESeq2::results(alpha=...)，也参与其独立过滤优化。
+  # significant=TRUE 条件是 padj 非NA且严格小于此值，不包含倍数变化门槛。
+  # 较小值更严格；padj是多重检验校正后的P值，不是原始pvalue。
+  # 正log2FC表示分子组更高，负值表示分母组更高；log2FC=1为2倍，-1为1/2。
+  alpha: 0.05
+
+  # 是否用 ashr 对每个比较的 log2FC 做收缩（DESeq2::lfcShrink）：true / false。
+  # true 只在结果表新增 log2FoldChange_shrunk 列；log2FoldChange、pvalue、padj、significant 保持不变。
+  # 低表达基因的倍数估计噪声大，收缩值更适合按倍数筛选和排序。
+  # 需要 rnaseq-r 环境含 r-ashr：install_envs.sh --only r --update。比较用 contrast，故只能用 ashr，apeglm 不适用。
+  lfc_shrink: false
+
+  # 下游（Venn/UpSet、富集、通路图、WGCNA hub）按倍数阈值筛选及判断上下调时使用的列：raw / shrunk。
+  # raw 用 log2FoldChange；shrunk 用 log2FoldChange_shrunk，必须同时 lfc_shrink: true。
+  # 只影响下游阈值（padj 阈值不变），改它不会重跑 DESeq2。
+  lfc_source: raw
+
+# 双端FASTQ清洗：原始FastQC → fastp → 清洗后FastQC → MultiQC。
+# 下面阈值判断单端read是否合格；本模板clean输出保留两端均合格的成对reads。
+# 过滤质量、N和长度不等于开启滑窗低质量末端剪切，本版未额外启用cut_*选项。
+# 官方依据：https://github.com/OpenGene/fastp/blob/v1.3.7/README.md
+fastp:
+
+  # R1接头序列；auto 使用软件自动识别，也可按建库说明填写已知接头碱基序列。
+  # 本模板固定开启双端接头自动检测；填写已知序列可帮助去除对应接头。
+  adapter_sequence: auto
+
+  # R2接头序列；auto 自动识别，也可填写已知R2接头。
+  # R1/R2的接头可以不同，应按建库说明分别填写。
+  adapter_sequence_r2: auto
+
+  # 单个碱基的Phred质量门槛，对应 --qualified_quality_phred。
+  # 质量达到此值算合格碱基；低于此值计入下面的不合格碱基比例。
+  # 提高门槛会使更多碱基被判为不合格；这不是featureCounts的比对位置MAPQ。
+  # 此项不表示把所有低于门槛的碱基直接剪掉。
+  qualified_quality_phred: 15
+
+  # 单条read允许的不合格碱基百分比上限，对应 --unqualified_percent_limit；单位%。
+  # 不合格碱基比例严格超过此值时过滤；恰好等于上限可通过这项过滤。
+  # 例如上限40时，100bp的read有41个低质量碱基会过滤，40个不会仅因此被过滤。
+  # 降低百分比上限更严格；还需同时通过N数量、长度等条件。
+  unqualified_percent_limit: 40
+
+  # 单条read允许的N碱基数量上限；N表示无法确定的碱基。
+  # N数量严格超过此值时过滤；例如上限5时，6个N会过滤，5个可通过此项。
+  # 降低上限更严格；单位是碱基个数，不是百分比。
+  n_base_limit: 5
+
+  # 清洗后每端read的最短长度，单位bp，对应 --length_required。
+  # 长度小于此值过滤；恰好等于可通过长度条件。任一端不合格，本模板不输出该对clean reads。
+  # 提高此值会排除更多短reads，不是要求将所有reads剪到同样长度。
+  length_required: 15
+
+# 基因原始counts：决定哪些已比对片段可以分配给基因。
+# 模板固定 -t exon -g gene_id，按完整GTF的exon归到基因；-p --countReadPairs按双端片段计数。
+# 一对合格reads算一个片段，不把R1/R2分别算两次；还必须满足exon重叠/基因归属规则。
+# 以下条件需要共同满足；通过MAPQ等过滤，不保证一定能分配给一个基因。
+# 官方依据：https://subread.sourceforge.net/SubreadUsersGuide.pdf （第6章）
+featurecounts:
+
+  # 最低比对位置质量MAPQ，对应 -Q；通常越高表示位置越可信。
+  # 双端至少一端MAPQ达到此值，才能通过该项；不是要求两端都达到。
+  # 例子仅演示：若此值设18，两端25/5可通过，15/10不能通过；实际阈值以本字段数值为准。
+  # 提高门槛使此项过滤更严格；它与fastp的碱基Phred质量门槛不同。
+  min_mapq: 10
+
+  # true：添加 --primary，只考虑主比对，排除标记为secondary的次比对。
+  # false：不启用这项过滤；但仍受下面的多重比对和MAPQ等条件约束。
+  # 主比对不等于唯一比对；多个位置的read也可以有一个主比对。
+  # 若count_multi_mapping=false，明确的多重比对片段仍会排除，不能仅因它是主比对就保留。
+  primary_only: true
+
+  # true：添加 -B，要求一个片段的两端都成功比对。
+  # false：不强制两端都成功；只有一端比对的片段仍有机会计数，但需满足其他规则。
+  # 这项检查是否比对成功，不额外要求两端MAPQ都达到min_mapq。
+  require_both_mapped: false
+
+  # true：添加 -C，排除嵌合配对，例如两端落在不同染色体的片段。
+  # false：不额外用-C排除；不意味着所有这类片段都计数，基因归属等规则仍生效。
+  # 嵌合配对与RNA跨exon的正常剪接比对不是同一个概念。
+  exclude_chimeric: false
+
+  # true：添加 -M，允许考虑有多个比对位置的reads/片段；false则排除。
+  # featureCounts使用BAM的NH标签识别多重比对；NH>1表示报告多个位置。
+  # 若同时primary_only=true，只考虑其中主比对；false则也可能计入次比对。
+  # 本模板没有 --fraction 分摊；允许多重比对可能改变counts分配，仍须通过MAPQ等条件。
+  count_multi_mapping: false
+
+# 差异基因集合交集：每个集合是一份比较筛出的基因名单，不是原始样本或组均值。
+# 每个图同时输出all / up / down；all允许各比较方向不同，up/down分别按正/负log2FC筛选。
+# 软件依据：https://github.com/yanlinlin82/ggvenn 和 https://github.com/gaospecial/ggVennDiagram
+venn:
+
+  # true：交集分支接入全流程；false：全流程不执行交集。
+  # 已有差异结果可以run.sh --venn-only，但该入口也需要此值为true。
+  # 开启交集不会重新定义样本组，也不会改变DESeq2模型。
+  enabled: false
+
+  # auto / venn / upset：auto对2–4个比较画Venn，5–9个比较画UpSet。
+  # 强制venn时最多4个集合，超过4会报错；多集合请用upset。
+  # UpSet图最多展示20个非空排他区域（按基因数从多到少）；表格仍导出完整区域，图上没画不等于没有交集。
+  plot_type: auto
+
+  # 交集模块自己的校正P值门槛：padj严格小于此值且不是NA。
+  # 直接读取差异结果的padj，不依据significant列；可与DE的alpha设置不同。
+  # 降低此值更严格，并且还需满足下面的|log2FC|门槛。
+  padj_cutoff: 0.05
+
+  # 变化幅度门槛：|log2FoldChange|大于或等于此值，注意不是直接倍数。
+  # 例如填1表示分子/分母至少2倍或至多1/2；填2表示至少4倍或至多1/4。
+  # 满足padj及此门槛后，all保留两种方向，up只保留正值，down只保留负值。
+  # 增加此值通常减少集合基因数，只影响交集，不改DESeq2拟合。
+  min_abs_log2fc: 1
+
+  # 图名 → 比较列表；可在此添加多组图，每组安排2–9个已有contrast_id。
+  # 下面的键只是输出文件夹名称，可改成你容易记住的名字，不会把样本合并。
+  # 例如保存到 results/venn/treated_vs_control；列表各项需与差异结果的contrast_id精确一致。
+  # 列表顺序对应数字区域各位：1在该集合，0不在；三集合的011是第二/第三共有且不在第一。
+  # regions保留数字名单，regions_named保留易读名单，regions.tsv对应两种名称。
+  plots:
+
+    # 这一组图的目录标签；下面三个条目分别是三份差异比较的基因集合。
+    # 它们对应不同时间点的处理/对照比较，每份比较各自保留组内生物学重复。
+    treated_vs_control:
+      - treated_vs_control
+
+# 统一论文风格：只控制自写图的显示和导出，不改表达矩阵、差异比较或 WGCNA 网络。
+# FastQC、fastp 和 MultiQC 的软件原生报告保持原样；它们不读取本段。
+# 普通图默认宽180 mm；PDF/SVG为矢量，PNG按下面dpi导出。
+# 单页图保留原PDF名称，并生成同名SVG/PNG；多页图还保存全部页到“图名.pages/”。
+# 各分析脚本通过 --plot-config 读取本段；修改样式会调度相应分析步骤，无独立重绘入口。
+# 官方依据：https://ggplot2.tidyverse.org/reference/ggsave.html
+# 热图：https://cran.r-project.org/package=pheatmap；SVG：https://svglite.r-lib.org/
+plotting:
+
+  # 英文字体族名称，默认Times New Roman（新罗马）。这不是字体文件的路径。
+  # Linux 若未安装 Times New Roman，将按 DejaVu Sans / Noto Sans / Liberation Serif / sans-serif 回退，
+  # 并在日志中说明实际使用的字体；不会因为缺新罗马而中断。
+  # 若填写了回退列表以外且节点未安装的字体，仍会明确报错，避免把拼写错误悄悄换成别的字体。
+  # 如需其他字体，填写计算节点确已安装的字体族名称；不改变分析统计。
+  font_family: Times New Roman
+
+  # 基础字号，单位pt（磅）；默认9 pt。标题、坐标、图例围绕此字号设置。
+  # 增大可提升阅读性，但会占用更多空间；不要只靠放大画布后缩小来解决拥挤。
+  font_size: 9
+
+  # PNG分辨率，单位dots per inch；默认600。增大会增加文件大小和绘图耗时。
+  # PDF/SVG为矢量输出，此字段不改变其中线条和文字的矢量分辨率。
+  dpi: 600
+
+  # false：PCA点旁不标全部样本ID，避免27个样本名称遮挡；坐标表仍保存完整ID。
+  # true：显示各样本ID。每个点始终是一个独立样本，不取均值，不抖动坐标。
+  pca_labels: false
+
+  # 按samples.tsv的condition填写显示映射，不按sample_id或文件名猜实验含义。
+  # {}：未提供映射，PCA按condition着色；填写后必须覆盖全部实际condition。
+  # 每项包含treatment和time两个显示标签；只用于图例与热图注释，不改分组/模型。
+  # 例如 treated: {treatment: 'treated', time: 'day_7'}，是显示文字，不是统计变量。
+  sample_annotations: {}
+
+  # PCA处理颜色；键须与上面treatment显示标签完全一致，值为十六进制颜色。
+  # 映射为空时按condition使用默认颜色；此处{}不替你推断哪个组是处理/对照。
+  treatment_colors: {}
+
+  # PCA时间形状；键须与上面time显示标签一致，值为R绘图形状编号。
+  # 常用16=实心圆，17=实心三角，15=实心方块；这里{}使用默认形状设置。
+  time_shapes: {}
+
+# WGCNA独立共表达支线：完整原始counts → 独立过滤 → DESeq2 VST → 网络 → 实测性状关联。
+# 保留每个独立样本，不取组平均，不用差异基因名单或DE严格过滤后的模型。
+# VST使用独立~condition、blind=FALSE，不再取log，不自动去未知批次或删除异常样本。
+# 官方依据：https://edo98811.github.io/WGCNA_official_documentation/faq.html 和 https://github.com/cran/WGCNA/tree/1.73
+wgcna:
+
+  # true：加入全流程；false：不进行WGCNA，不影响其余分析。
+  # --wgcna-only和--wgcna-export-only也要求true；局部入口使用已有counts或网络/TOM。
+  enabled: false
+
+  # 项目实测性状TAB表；第一列sample_id，后续各列均为数值性状，可改名或增加。
+  # 每个纳入网络的样本必须有唯一对应行；按样本名自动重排，不自动填补缺失值。
+  # 缺失样本、重复ID、未填写值/NA及恒定性状会报错；示例NA需要全部填入实测值。
+  # traits.simulated.example.tsv只供测试，不默认用于正式分析；性状文件变化只重跑关联。
+  traits: traits.tsv
+
+  # 一个样本的原始counts达到此值（>=），算该基因在该样本满足表达门槛。
+  # 与min_samples共同过滤；提高此值通常保留更少基因，会重做VST/软阈值及下游。
+  min_count: 10
+
+  # 至少多少个保留样本满足上面的counts门槛；不是要求每个样本都非零。
+  # 例如10和3配合：至少3个样本counts>=10，即使其他样本为0也可通过这项过滤。
+  # 提高此值更严格；只影响WGCNA，不修改DE/counts-TMM固定过滤或普通表达矩阵。
+  min_samples: 3
+
+  # 寻找软阈值β时，pickSoftThreshold评估哪一种网络；不直接决定最终建网类型。
+  # 可填unsigned、signed、"signed hybrid"（中间有空格，建议保留引号）。
+  # unsigned按|r|取幂；signed按(1+r)/2取幂；signed hybrid只保留正相关后取幂。
+  # 默认signed对应案例的扫描方式；改此值重跑准备（包含VST）及下游，诊断图标明实际类型。
+  # 旧项目缺少此字段时沿用network_type；不会自动改成此处的新示例默认signed。
+  soft_threshold_network_type: signed
+
+  # 正式建网时传给blockwiseModules的networkType；与上面的扫描类型分别设置。
+  # 可填unsigned、signed、"signed hybrid"；Pearson相关系数r的处理方式同上。
+  # 默认unsigned：强正/负相关都可形成连接，同模块不一定表示所有基因同向变化。
+  # 修改此值只重跑建网及下游；不重新准备VST或软阈值诊断。
+  network_type: unsigned
+
+  # 正式建网时传给blockwiseModules的TOMType，可填unsigned或signed。
+  # TOM利用直接连接及共同邻居衡量拓扑重叠；它不是普通Pearson相关系数。
+  # 此项独立于network_type，不自动联动；修改后重建网络、模块及下游，不重做准备。
+  # 默认unsigned；旧项目没有此字段时也使用unsigned。现有TOM保存和导出方式保留。
+  tom_type: unsigned
+
+  # null：使用扫描阶段按soft_threshold_network_type自动估计的β。
+  # 在候选1–20中选无标度拟合R²严格超过r2_cutoff的最小power。
+  # 扫描与正式建网类型不同时仍可运行，日志提示β来源及类型差异；不代表同一β对两种类型同样合适。
+  # 没有候选时建网停止，上游soft_threshold.tsv/pdf和VST诊断保留；看图后填正整数续跑。
+  # 手动正整数不限制在1–20；改power只重跑建网及下游，不重新准备VST。
+  # 手动值优先，不固定为案例的13；network.rds记录β及其自动/手动来源和三个实际类型。
+  # power是把相关强度取幂，不是P值或最低相关系数；提高它通常削弱中等强度连接。
+  power: null
+
+  # 自动软阈值选择的无标度拟合R²标准，与诊断图红线一致。
+  # 0.8不是80%准确率，也不是模块与性状的相关阈值；候选需严格超过此值。
+  # 提高标准更难找到自动power，可能需要手动选择；改变此值会重做软阈值诊断及下游。
+  r2_cutoff: 0.8
+
+  # 网络分块的目标大小，控制每块尽量容纳多少基因；不是严格硬性上限。
+  # 5000不是只选前5000个基因，全部合格基因仍保留，分块可能略超过目标。
+  # 减小目标通常降低每块TOM内存，但改变分块可能改变模块结果；每块都会绘制模块树。
+  max_block_size: 5000
+
+  # 初始识别模块的最小基因数门槛；不是选前多少基因。
+  # 增大通常减少很小模块；没有归入模块的基因标为grey，单独保留而不参与模块显著性排名。
+  min_module_size: 30
+
+  # 模块树切割细分程度，可填0–4；值越高越倾向于识别细分模块。
+  # 不是模块个数，也不保证每次增大都使最终模块数严格增加。
+  deep_split: 2
+
+  # 相似模块合并的树切割高度；模块ME是该模块表达的第一主成分。
+  # 按ME的1-Pearson相关性判断相似；0.15大致对应相关性超过0.85的相似模块。
+  # 增大通常允许更宽松的合并；这不是差异P值，也不是单个基因的相关性门槛。
+  merge_cut_height: 0.15
+
+  # 分块等随机计算使用的随机种子，方便在相同输入/参数/环境下复现。
+  # 不表示显著性或模块数量；更改种子可能改变分块与最终模块。
+  seed: 10
+
+  # []保留全部样本；如需手动排除，填精确sample_id，例如 ['LL-1-1']。
+  # 聚类/PCA只提供诊断，不自动删样本；排除会重做WGCNA过滤/VST/建网及下游。
+  # 只影响WGCNA，不删除FASTQ、不改变普通表达矩阵或DE模型；排除后当前实现至少需15样本。
+  exclude_samples: []
+
+  # 关键模块与候选基因筛选：只读取已有网络/性状/差异结果，不重新建网。
+  # WGCNA开启后默认接入全流程；--wgcna-only仍只建网/关联，随后用--wgcna-hub-only。
+  hub:
+    enabled: true
+    traits: []                  # []为所有性状；也可填 [trait_1]
+    module_min_abs_r: 0.6        # 自动筛选要求 |r| >= 此值
+    module_padj: 0.05            # 已有全体模块×性状BH值严格小于此值，不重新校正
+    modules: []                 # []自动筛选；非空指定实际非grey模块，跳过模块r/padj门槛
+    min_abs_mm: 0.8              # 候选基因须同时满足 |MM|、|GS| 门槛（>=）
+    min_abs_gs: 0.2
+    deg_comparisons: []          # []为全部比较；DEG仅作标记，不用于建网或候选筛选
+    deg_padj: 0.05
+    deg_min_abs_log2fc: 1
+    enrichment: true            # 整个所选模块做富集；背景为全部建网基因，再取注释交集
+    annotation_source: eggnog5   # eggnog5 / eggnog7；描述列依赖该版本已有注释文件，即使关闭 hub 富集也会等待
+
+  # 可选网络导出：读取已保存的各块TOM，不重新计算全基因TOM。
+  # 一个模块跨多块时按模块/分块分别导出；跨块TOM边未计算，不能解释为零。
+  # 修改本块导出参数只重跑导出，不重做VST/建网/性状关联。
+  cytoscape:
+
+    # []表示不导出；先建网，再从module_sizes.tsv选实际非grey模块颜色。
+    # 例如 [blue, brown] 导出这两个已存在的模块；不能直接套用案例颜色而不查看本项目结果。
+    modules: []
+
+    # 每模块按自身|kME|从大到小选择前N个基因；null表示该模块全部基因。
+    # kME是基因与自身模块ME的相关性，排序打平时按gene_id；不是每个分块各选N个。
+    # 先在整个模块选基因，再分块导出；节点表保留孤立基因，实际边数还受threshold影响。
+    top_genes: 200
+
+    # 仅导出保存的分块TOM权重严格大于此值的边；恰好等于会排除。
+    # TOM综合直接和共同邻居关系，不是P值或普通Pearson相关系数。
+    # 增大阈值通常减少边；没有导出的跨块边表示未计算，不表示TOM为零。
+    threshold: 0.02
+
+    # v22：导出后是否绘制已确认的同心环网络图（第4版版式）。
+    # true 时写入 results/wgcna/cytoscape_figures/，只读 cytoscape/ 导出表，不改 top_genes 或 threshold。
+    # 旧配置未写本键时视为 true；设为 false 则全流程和 --wgcna-export-only 不自动作图，仍可用 --wgcna-figures-only 单独出图。
+    plot_networks: true
+
+# 自建OrgDB的包信息；eggNOG5与7各自建库、分类和出图。
+# 这里的版本是生成R注释包的版本，不是eggNOG或参考基因组版本。
+# 官方依据：https://bioconductor.org/packages/3.22/bioc/html/AnnotationForge.html
+orgdb:
+
+  # 传给建库脚本 --version，用于生成OrgDB包的版本标识，例如1.0.0。
+  # 保持带引号的字符串；改此值会重跑建库，但不改变蛋白匹配方法。
+  version: '1.0.0'
+
+  # OrgDB 注释来源标签。auto 或留空时，建库时从对应 conda 环境读取 emapper 版本；
+  # 检测失败则回退到 eggNOG5/mapper2.1.15 或 eggNOG7/mapper3.0.0-beta6。
+  # 填写其他字符串则直接作为覆盖值。该标签写入任务日志，不改写 README.txt / stats.tsv。
+  annotation_source_eggnog5: auto
+  annotation_source_eggnog7: auto
+
+  # 生成OrgDB包的作者信息；填写你自己的姓名或账号。
+  author: CHANGE_ME
+
+  # OrgDB包维护者，使用 '姓名 <邮箱>' 的字符串格式。
+  # 只写入包信息，不会向邮箱发送消息；更换维护者时更新此字段。
+  maintainer: 'CHANGE_ME <your_email@example.com>'
+
+# 单节点调度资源：总预算决定任务并发，每任务字段表示申请值，不是实际总会用满。
+# *_memory_mb为Snakemake的MB调度请求（十进制）；不是操作系统硬性内存限制。
+# 增加申请不会预分配同量内存；软件实际占用取决于数据和参数，预算应留出节点余量。
+# 规则会按可用cores分配实际线程，固定单线程步骤不会因提高预算自动并行。
+# 官方依据：https://snakemake.readthedocs.io/en/stable/snakefiles/rules.html#resources
+resources:
+
+  # 同一节点所有并发任务共享的总线程预算，可由run.sh --cores覆盖。
+  # 64不是每个程序都开64线程；例如每样本align申请16，可同时安排多个任务。
+  cores: 64
+
+  # 总调度内存预算字段，可由run.sh --memory-gb覆盖；运行入口按此值乘1024传给mem_mb。
+  # 例如填460实际申请471040 MB（约471 GB）；这是现有代码的换算，不是物理460 GiB承诺。
+  # 请结合节点真实可用内存填写，给系统和其他进程留余量；本次保留原字段名/值及换算方式。
+  # 限制任务的调度并发，不是阻止进程超用的硬性限额。
+  total_memory_gb: 460
+
+  # FastQC临时软链接、samtools排序及旧缩放临时文件目录。
+  # 选实际可用的节点本地盘；/tmp与~/tmp不同，路径名本身不能证明磁盘类型。
+  # 需有写权限及足够磁盘空间；eggNOG7的数据库临时工作另用eggnog7.scratch_dir。
+  tmp_dir: /tmp/rnaseq-bookstyle
+
+  # 每次FastQC任务的线程请求；同时检查R1/R2两份文件，模板最多给2线程。
+  # 增加到2以上不会使这个任务获得更多文件线程；仍受总cores约束。
+  fastqc_threads: 2
+
+  # 每个原始/清洗后FastQC任务的调度内存申请，不是FastQC命令的JVM内存参数。
+  fastqc_memory_mb: 4096
+
+  # 每个样本fastp清洗任务申请的线程；传入 --thread，模板上限16线程。
+  # 较多线程可提高部分处理速度，也减少同一预算下能并发的样本数。
+  fastp_threads: 8
+
+  # 每个fastp任务的调度内存申请；不是预分配内存或fastp过滤阈值。
+  fastp_memory_mb: 4096
+
+  # MultiQC汇总全部报告时的调度内存申请；实际占用随报告数量和内容变化。
+  multiqc_memory_mb: 4096
+
+  # HISAT2建参考索引任务的线程请求，传给hisat2-build -p。
+  # 一个项目共用一次索引，不是每个样本分别建一次。
+  index_threads: 32
+
+  # HISAT2建索引的调度内存申请；131072 MB约131 GB，实际占用取决于参考大小。
+  index_memory_mb: 131072
+
+  # 每个样本HISAT2比对+samtools排序共享的线程请求，不是两个程序各用这么多。
+  # 例如实际分到16核、sort_extra_threads为4时：HISAT2用11，排序主线程1+额外4。
+  # 实际只分到1核时，模板改为先比对后排序；请求值仍受总cores预算约束。
+  align_threads: 16
+
+  # 每样本比对+排序的整体调度内存申请；65536 MB约65.5 GB。
+  # 它与下面samtools每线程 -m 参数不同；更高申请通常限制同时运行的样本数。
+  align_memory_mb: 65536
+
+  # samtools sort的额外线程上限，对应 -@，实际排序还包含一个主线程。
+  # 模板依据实际align总线程再分配，不保证总会开此数量；这些线程计入align_threads预算。
+  sort_extra_threads: 4
+
+  # samtools sort -m，每排序线程的近似内存限额，命令用M（MiB）单位。
+  # 例如4096M约4GiB/线程；多个排序线程会共同用内存，不能把此值当整个任务的总内存。
+  # 需与align_memory_mb及排序线程数配合，降低此值可能产生更多临时排序文件。
+  sort_memory_per_thread_mb: 4096
+
+  # 一次读取全部BAM的featureCounts任务线程请求，对应 -T；受总cores约束。
+  # 不是每个样本单独再申请同样线程。
+  counts_threads: 32
+
+  # featureCounts、参考准备及表达矩阵生成共用的调度内存申请。
+  # 16384 MB约16.4 GB；实际任务占用各不相同，这不是统计方法参数。
+  counts_memory_mb: 16384
+
+  # eggNOG5和eggNOG7 DIAMOND模式的每任务线程请求，传给mapper --cpu。
+  # eggNOG7 MMseqs模式默认不读取此值，而是申请 resources.cores 的全部总预算；
+  # 可用下方 eggnog7_mmseqs_threads 设置上限。
+  annotation_threads: 32
+
+  # eggNOG5任务的调度内存申请；98304 MB约98.3 GB。
+  # 当前不使用 --dbmem把整个注释库载入内存；提高申请不会自动启用该功能。
+  eggnog5_memory_mb: 98304
+
+  # 仅eggNOG7 DIAMOND模式的调度内存申请；98304 MB约98.3 GB。
+  # MMseqs模式默认使用整个total_memory_gb预算，避免与其他任务并发占用大量内存。
+  # 此值不是数据库所需磁盘空间；磁盘看scratch_dir的可用容量。
+  eggnog7_memory_mb: 98304
+
+  # 仅 eggNOG7 search_method=mmseqs 时生效的可选上限。
+  # null、空值或 0：保持原行为，申请全部总线程/总内存预算。
+  # 填写正整数后，实际申请为 min(上限, 总预算)；DIAMOND 模式忽略这两项。
+  eggnog7_mmseqs_threads: null
+  eggnog7_mmseqs_memory_mb: null
+
+  # DESeq2、原始counts-TMM、旧缩放和OrgDB等R步骤的调度内存申请。
+  # 交集任务申请它与4096的较小值；DE规则当前固定单线程，增大内存不自动增加线程。
+  r_memory_mb: 32768
+
+  # WGCNA准备与建网任务的线程请求；实际值由Snakemake传给R脚本。
+  # 单线程禁用WGCNA多线程，BLAS限制为1避免叠加；性状关联/Cytoscape当前固定单线程。
+  wgcna_threads: 32
+
+  # 四个WGCNA步骤的调度内存申请；65536 MB约65.5 GB，受总预算调度。
+  # 分块大小、基因数影响实际占用；不代表软件一定用此量或超过此量就被自动终止。
+  wgcna_memory_mb: 65536
+
+  # 保留的兼容字段，当前Snakefile和metadata.sh没有读取，因此目前不生效。
+  # 修改它不会控制metadata.sh的内存；本次只补注释，保留原字段和值。
+  metadata_memory_mb: 1024
+
+# 差异基因 GO / KEGG 富集：独立于 eggNOG 的 GO / KEGG 功能分类统计。
+# enrichment.enabled 只控制全流程是否自动运行；--enrichment-only 按本段配置运行所列比较，即使 enabled=false。
+# 富集背景按每个比较分别取 DESeq2 结果中有限且在0–1范围内的padj基因，再与本体/KEGG可映射基因求交；不按TPM>1筛背景。
+# 每个比较分别计算 all / up / down。up 与 down 按 numerator 相对 denominator 的 log2FC 正负保留方向。
+# 输入文件、统计结果与日志按 eggNOG 5 / 7 版本分别保存，不合并两个注释版本的结果。
+enrichment:
+  # 多个差异比较的共同交集；每个名称对应一个比较列表。使用本段的筛选阈值。
+  # 例如 time_common: [treated_6h_vs_control_0h, treated_24h_vs_control_0h]
+  # 已完成的交集再运行会无操作；不完整或 --force-all 时重跑。目录中有无关文件或路径为符号链接时会停止。
+  intersections: {}
+  # 全流程自动执行开关；局部 --enrichment-only 仍会按本段的 annotation_sources 和 comparisons 执行。
+  enabled: false
+
+  # 选择已有注释版本；eggNOG 5 与 7 分别富集，不把两版映射合并成一套。
+  annotation_sources: [eggnog5, eggnog7]
+
+  # 必须是 contrasts.tsv 中存在的比较 ID；方向沿用 numerator 相对 denominator。
+  comparisons: [treated_vs_control]
+
+  # 前景要求有限padj严格小于gene_padj_cutoff，且有限log2FoldChange满足|log2FC|>=min_abs_log2fc。
+  # 输入为results/de/contrasts/{contrast}.tsv的gene_id、padj、log2FoldChange列；gene_padj_cutoff不是通路p.adjust阈值。
+  gene_padj_cutoff: 0.05
+
+  # 前景要求 |log2FC| >= 此值；up / down 再按 log2FC 正负拆分，正值为分子组更高。
+  min_abs_log2fc: 1
+
+  # all.tsv仅含通过基因集大小条件并由clusterProfiler实际检验返回的条目，保留不显著结果。
+  # significant.tsv仅按BH校正的p.adjust严格小于此值筛选，不按qvalue再次筛选。
+  # 这是通路检验阈值，与筛差异基因的gene_padj_cutoff不同。
+  p_adjust_cutoff: 0.05
+
+  # 通路基因集大小范围，按与背景可映射基因的交集计数；边界值包含在范围内。
+  min_gs_size: 10
+  max_gs_size: 500
+
+  # 图中展示条目数量；只影响绘图，不截断或重算已保存的富集统计表。
+  plot_top_n: 20
+
+# KEGG Pathview通路图与候选基因表达热图；不改变DE或富集统计。
+# Pathview用该比较差异表中的signed log2FC和KO映射给通路节点着色；热图展示模型VST样本值的行Z分数。
+# 全流程自动运行由enabled控制；run.sh --pathway-only可单独运行本段所列比较，即使enabled为false。
+pathway_visualization:
+  # false时全流程跳过；显式--pathway-only仍会执行本块配置。
+  enabled: false
+
+  # 可手填KEGG通路ID，例如 ko00010、map00010 或 "00010"；统一规范为ko加五位编号。
+  # 纯数字编号必须加引号保留前导零；例如 pathways: ["00010", ko00941]。
+  # 非空时优先使用手填ID，不要求该通路在富集分析中显著；空列表才从模块10的KEGG显著表选取。
+  pathways: []
+
+  # pathways为空时，每个注释来源 / 比较从 enrichment 的 all/KEGG/significant.tsv 取前N条。
+  # 排序依次参考 p.adjust、pvalue、ID；没有显著通路时输出空表和说明图。
+  top_n: 5
+
+  # differential：取该比较通过模块10共享阈值筛出的差异基因；all：取该通路DE模型保留的全部基因。
+  # all不是全基因组；表达热图均保留当前比较 numerator / denominator 的全部独立样本，不取组均值。
+  heatmap_genes: differential
+
+  # Pathview首次下载的KGML与PNG底图缓存目录；相对路径以项目config.yaml所在目录为基准。
+  # 缓存存在时可复用；已缓存底图可供后续离线绘图。首次获取需能访问KEGG。
+  kegg_cache: .cache/kegg_pathways
+
+# 预排序 GSEA 与 GSVA（v23）。默认关闭，不改变差异、WGCNA 或 ORA 富集参数。
+# 已有项目如需补做 GSEA/GSVA，应另写一份配置调用 --gsea-gsva-only，不要改原 config.yaml，也不要把整份项目切到新模板上重跑全流程。
+# 排序指标固定为 DESeq2 Wald stat；基因集大小默认与 ORA 富集一致（10–500）。
+# GSVA 使用 log2(normalized_counts + 1) 与 gsvaParam(kcdf="Gaussian")，不丢弃 WGCNA 过滤掉的基因。
+gsea_gsva:
+  enabled: false
+  annotation_sources: [eggnog5, eggnog7]
+  comparisons: []
+  collections: [GO_BP, GO_CC, GO_MF, KEGG]
+  ranking_metric: stat
+  min_size: 10
+  max_size: 500

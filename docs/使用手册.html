@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RNA-seq 流程使用手册（v10，pixi 环境版）</title>
+<style>
+:root{--bg:#fff;--fg:#1f2933;--mute:#52606d;--line:#d9e2ec;--accent:#0b6bcb;--code:#f4f7fa;--warn:#fff7e0;--warnb:#e0a800;--ok:#e8f6ee;--okb:#2f9e5b;--bad:#fdecea;--badb:#d64545}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{display:flex;max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;width:230px;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line);font-size:13.5px}
+nav h2{font-size:14px;margin:0 0 10px;color:var(--mute)}
+nav a{display:block;padding:3px 8px;color:var(--fg);text-decoration:none;border-radius:4px}
+nav a:hover{background:var(--code);color:var(--accent)}
+main{flex:1;min-width:0;padding:28px 40px 80px}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:21px;margin:42px 0 12px;padding-top:10px;border-top:1px solid var(--line)}
+h3{font-size:16.5px;margin:24px 0 8px}
+p,li{margin:6px 0}
+code{background:var(--code);padding:1px 5px;border-radius:3px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+pre{position:relative;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px 14px;overflow:auto;margin:10px 0}
+pre code{background:none;padding:0;font-size:13px;white-space:pre}
+.copy{position:absolute;top:6px;right:6px;font-size:12px;padding:2px 8px;border:1px solid var(--line);background:#fff;border-radius:4px;cursor:pointer;color:var(--mute)}
+.copy:hover{color:var(--accent);border-color:var(--accent)}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.box{border-left:4px solid;border-radius:4px;padding:8px 14px;margin:12px 0}
+.warn{background:var(--warn);border-color:var(--warnb)}
+.ok{background:var(--ok);border-color:var(--okb)}
+.bad{background:var(--bad);border-color:var(--badb)}
+.box p{margin:3px 0}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0}
+.flow span{background:var(--code);border:1px solid var(--line);border-radius:14px;padding:3px 12px;font-size:13px}
+.flow i{color:var(--mute);font-style:normal}
+details{border:1px solid var(--line);border-radius:6px;margin:8px 0;padding:2px 14px}
+summary{cursor:pointer;padding:8px 0;font-weight:600}
+.small{color:var(--mute);font-size:13px}
+@media(max-width:860px){nav{display:none}main{padding:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+<h2>目录</h2>
+<a href="#overview">1 流程总览</a>
+<a href="#quick">2 十分钟上手</a>
+<a href="#env">3 安装环境与数据库</a>
+<a href="#project">4 创建项目与样本表</a>
+<a href="#config">5 填写 config.yaml</a>
+<a href="#run">6 运行与续跑</a>
+<a href="#partial">7 局部运行入口</a>
+<a href="#results">8 结果目录</a>
+<a href="#check">9 运行后自检</a>
+<a href="#rules">10 重要的方法约定</a>
+<a href="#trouble">11 常见问题</a>
+<a href="#versions">12 版本与变更</a>
+</nav>
+<main>
+
+<h1>RNA-seq 流程使用手册</h1>
+<p class="small">适用版本：<code>rnaseq_bookstyle_fixed_v10</code>。基于 Snakemake，输入双端 FASTQ，输出表达矩阵、差异分析、功能注释、富集、WGCNA 等。本手册中的路径均为占位符，请换成你自己的目录。</p>
+
+<h2 id="overview">1 流程总览</h2>
+<div class="flow"><span>FastQC（原始）</span><i>→</i><span>fastp 清洗</span><i>→</i><span>FastQC（清洗后）</span><i>→</i><span>HISAT2 + samtools</span><i>→</i><span>featureCounts</span><i>→</i><span>表达矩阵（counts/TPM/CPM）</span><i>→</i><span>DESeq2 / edgeR-TMM</span></div>
+<div class="flow"><span>参考 GTF/GFF3</span><i>→</i><span>最长 CDS 与蛋白</span><i>→</i><span>eggNOG 5 / 7 注释</span><i>→</i><span>自建 OrgDb</span><i>→</i><span>GO/KEGG 富集、通路图</span></div>
+<div class="flow"><span>DESeq2 结果</span><i>→</i><span>Venn / UpSet</span>　<span>VST 表达</span><i>→</i><span>WGCNA</span><i>→</i><span>模块-性状关联</span><i>→</i><span>候选基因（hub）</span><i>→</i><span>Cytoscape 导出</span></div>
+<p>所有步骤由输入/输出文件的依赖关系自动排序。失败后用<strong>同一条命令</strong>重新运行即可从断点继续。</p>
+
+<h2 id="quick">2 十分钟上手</h2>
+<p>先把下面四个变量换成自己的路径，之后各处命令都直接使用它们。</p>
+<pre><button class="copy">复制</button><code>export RNASEQ_TEMPLATE=/path/to/rnaseq_bookstyle_fixed_v10      # 本模板目录
+export RNASEQ_PROJECT=/path/to/my_project                      # 新项目目录（必须不存在）
+
+bash "$RNASEQ_TEMPLATE/install_envs.sh"   # 只需一次
+bash "$RNASEQ_TEMPLATE/new_project.sh" "$RNASEQ_PROJECT"                # 生成 config.yaml / samples.tsv / contrasts.tsv
+nano "$RNASEQ_PROJECT/config.yaml"                                       # 填写 CHANGE_ME 与路径
+
+bash "$RNASEQ_TEMPLATE/run.sh" --config "$RNASEQ_PROJECT/config.yaml" --dry-run</code></pre>
+<p>dry-run 不报错、任务清单合理，就去掉 <code>--dry-run</code> 正式运行（见第 6 节）。</p>
+<div class="box warn"><p><strong>开跑前必须确认：</strong>① <code>library_type</code>（建库链方向，填错不一定报错但计数会严重偏）；② 参考基因组/注释路径；③ <code>eggnog7.scratch_dir</code> 所在磁盘空间是否够用。</p></div>
+
+<h2 id="env">3 安装环境与数据库</h2>
+<h3>3.1 pixi 环境</h3>
+<p>需要 Linux x86_64 和 <a href="https://pixi.sh">pixi</a>（<code>pixi --version</code> 能运行；也可用环境变量 <code>PIXI_BIN</code> 指定路径）。软件环境定义在模板根目录的 <code>pixi.toml</code>，<code>install_envs.sh</code> 创建五个独立环境，装在模板目录的 <code>.pixi/envs/</code> 下，安装<strong>不会</strong>下载 eggNOG 数据库。首次安装会生成 <code>pixi.lock</code>，<strong>请随模板一起保存</strong>：换机器时加 <code>--locked</code> 即可装出完全相同的软件。</p>
+<table>
+<tr><th>环境</th><th>用途</th></tr>
+<tr><td><code>workflow</code></td><td>Snakemake、run.sh 与 metadata.sh 的 Python 依赖</td></tr>
+<tr><td><code>tools</code></td><td>FastQC、fastp、HISAT2、samtools、featureCounts、MultiQC、gffread</td></tr>
+<tr><td><code>r</code></td><td>DESeq2、edgeR、clusterProfiler、WGCNA、Pathview、ashr 与绘图包</td></tr>
+<tr><td><code>eggnog5</code></td><td>eggNOG-mapper v2（配 eggNOG 5 数据库）</td></tr>
+<tr><td><code>eggnog7</code></td><td>eggNOG-mapper v3（配 eggNOG 7 数据库），从官方标签源码安装</td></tr>
+</table>
+<pre><button class="copy">复制</button><code># 只装某一套（--only 可取 workflow|tools|r|eggnog5|eggnog7）；改了 pixi.toml 后重新运行即可补装；
+# 换机器时加 --locked，严格按 pixi.lock 安装
+bash "$RNASEQ_TEMPLATE/install_envs.sh" --only r</code></pre>
+<h3>安装后检查（建议每次装完或更新后都跑一次）</h3>
+<pre><button class="copy">复制</button><code>bash "$RNASEQ_TEMPLATE/check_envs.sh"</code></pre>
+<p>只读检查：<code>pixi</code> 是否可用、<code>pixi.lock</code> 是否存在、五个环境是否装好、各环境里流程实际调用的程序和 R 包是否齐全（含 <code>ashr</code>、绘图用的 <code>ggplot2</code> 等）。缺什么就列什么，并给出补装命令；全部齐全时输出“通过”。</p>
+<div class="box ok"><p>使用 <code>lfc_shrink</code> 需要 r 环境里有 <code>ashr</code>：执行 <code>install_envs.sh --only r</code> 后用 <code>check_envs.sh</code> 复核。</p></div>
+
+<h3>3.2 eggNOG 数据库（自行下载）</h3>
+<ul>
+<li><strong>eggNOG 5</strong>：配 mapper v2；在 config 的 <code>eggnog5.database_dir</code> 填目录。</li>
+<li><strong>eggNOG 7</strong>：配 mapper v3，核心库约 45 GB，另有可选 MMseqs2 库；在 <code>eggnog7.database_dir</code> 填目录。<code>search_method</code> 取 <code>diamond</code>（默认）或 <code>mmseqs</code>。</li>
+</ul>
+<p>运行 eggNOG 7 注释时，流程会先把数据库复制到 <code>eggnog7.scratch_dir</code>（建议节点本地盘，避免共享盘上随机读取过慢），结束后自动清理。<strong>启动前 <code>run.sh</code> 会检查该磁盘空间</strong>，不够就直接报错，不会复制到一半才失败；通常需预留 60 GB（diamond）到 100 GB（mmseqs）。</p>
+<p class="small">eggNOG-mapper v3 目前仍是 beta 标签（3.0.0-beta6），官方尚无正式版；模板固定该标签并校验 sha256。</p>
+
+<h2 id="project">4 创建项目与样本表</h2>
+<p>一个项目就是一个目录，里面有 <code>config.yaml</code>、<code>samples.tsv</code>、<code>contrasts.tsv</code>，运行时的 <code>results/</code>、<code>logs/</code> 也生成在这里。<strong>相对路径一律以 config.yaml 所在目录为基准。</strong></p>
+<h3>4.1 两张表的格式（TAB 分隔）</h3>
+<table>
+<tr><th>文件</th><th>必需列</th><th>说明</th></tr>
+<tr><td><code>samples.tsv</code></td><td><code>sample_id</code> <code>read1</code> <code>read2</code> <code>condition</code></td><td>每对 FASTQ 是一个独立生物学样本；多出的列（tissue、time、batch…）会保留。技术重复或多 lane 请先合并。</td></tr>
+<tr><td><code>contrasts.tsv</code></td><td><code>contrast_id</code> <code>factor</code> <code>numerator</code> <code>denominator</code></td><td>比较方向为<strong>分子 vs 分母</strong>，log2FC 为正表示分子组更高。</td></tr>
+</table>
+<p>sample_id 和 condition 以字母或数字开头，其余可用字母、数字、下划线、点、短横线；不含空格和中文。</p>
+<h3>4.2 用 metadata.sh 自动生成（可选）</h3>
+<p>不想手写两张表时，在 config 的 <code>metadata</code> 段填写后运行：</p>
+<pre><button class="copy">复制</button><code>bash "$RNASEQ_TEMPLATE/metadata.sh" --config "$RNASEQ_PROJECT/config.yaml" --raw-dir /path/to/rawdata --dry-run   # 先预览
+bash "$RNASEQ_TEMPLATE/metadata.sh" --config "$RNASEQ_PROJECT/config.yaml" --raw-dir /path/to/rawdata             # 正式生成</code></pre>
+<p>它会写出 <code>samples.tsv</code>、<code>contrasts.tsv</code> 和 <code>metadata/groups.tsv</code>。可用 <code>--r1-suffix</code> / <code>--r2-suffix</code> 覆盖 FASTQ 后缀。</p>
+<table>
+<tr><th>metadata 配置</th><th>作用</th></tr>
+<tr><td><code>sample_info</code></td><td>TAB 信息表路径；必填 sample_id / condition。填 <code>null</code> 则按旧文件名规则分组（<code>LL-1-1</code>→<code>LL_1</code>）。</td></tr>
+<tr><td><code>r1_suffix</code> / <code>r2_suffix</code></td><td>去掉后缀后须与 sample_id 完全一致，如 <code>_1.fq.gz</code>、<code>_R1.fastq.gz</code>。</td></tr>
+<tr><td><code>compare_within</code></td><td><code>[]</code>：所有不同 condition 两两双向比较；<code>[tissue, time]</code>：只比较这两列都相同的组。</td></tr>
+<tr><td><code>extra_comparisons</code></td><td>额外补充 <code>[[分子组, 分母组]]</code>，自动生成两个方向并去重。</td></tr>
+</table>
+<div class="box warn"><p>跨时间点或跨处理的比较同时包含多个因素，不能等同于“同时间的处理效应”。所有样本仍在<strong>同一个 DESeq2 模型</strong>里拟合，<code>compare_within</code> 只决定提取哪些比较。</p></div>
+
+<h2 id="config">5 填写 config.yaml</h2>
+<p>示例 <code>config/config.example.yaml</code> 的每个字段都有中文注释。下面列出最常需要改的部分。以 <code>CHANGE_ME</code> 标记的必须填写。</p>
+
+<h3>5.1 基础与比对</h3>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>library_type</code> <strong>必填</strong></td><td><code>unstranded</code> / <code>FR</code> / <code>RF</code>。同时决定 HISAT2 的 <code>--rna-strandness</code> 和 featureCounts 的 <code>-s 0/1/2</code>。</td></tr>
+<tr><td><code>bam_index_format</code></td><td><code>csi</code>（默认）或 <code>bai</code>；参考序列超过约 5.4 亿 bp 必须用 csi。</td></tr>
+<tr><td><code>hisat2.known_splice_sites</code></td><td><code>false</code>（默认）/ <code>true</code>。true 时从完整 GTF 提取已知剪接位点，比对加 <code>--known-splicesite-infile</code>。改动会让全部样本重新比对。</td></tr>
+<tr><td><code>reference.*</code></td><td>基因组 FASTA、GFF3/GTF 注释、物种信息（用于 OrgDb）；可选已有蛋白与映射。</td></tr>
+</table>
+<h4>如何确定 library_type</h4>
+<table>
+<tr><th>建库方式</th><th>填写</th></tr>
+<tr><td>dUTP 法（TruSeq Stranded、NEBNext Ultra II Directional 等）</td><td><code>RF</code></td></tr>
+<tr><td>连接法（如 ScriptSeq、SOLiD）</td><td><code>FR</code></td></tr>
+<tr><td>非链特异</td><td><code>unstranded</code></td></tr>
+</table>
+<p>TopHat 里的 <code>fr-firststrand</code> 对应这里的 <code>RF</code>，不要按字面填 FR。不确定时取一个 BAM，分别用 featureCounts <code>-s 1</code> 和 <code>-s 2</code> 计数：Assigned 明显更高者即正确方向（<code>-s 1</code>→FR，<code>-s 2</code>→RF）；两者接近则为 unstranded。</p>
+
+<h3>5.2 清洗与计数</h3>
+<table>
+<tr><th>段</th><th>默认与含义</th></tr>
+<tr><td><code>fastp</code></td><td>接头 <code>auto</code> 自动检测；<code>qualified_quality_phred: 15</code>；<code>unqualified_percent_limit: 40</code>；<code>n_base_limit: 5</code>；<code>length_required: 15</code>。任一端不合格则整对丢弃。</td></tr>
+<tr><td><code>featurecounts</code></td><td>按 exon / gene_id / 双端片段计数；<code>min_mapq: 10</code>、<code>primary_only</code>、<code>require_both_mapped</code>、<code>exclude_chimeric</code>、<code>count_multi_mapping</code> 为开关。</td></tr>
+</table>
+
+<h3>5.3 差异分析（differential_expression）</h3>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>design</code></td><td>默认 <code>'~ condition'</code>。可写 <code>'~ batch + condition'</code>，样本表须有对应列且不能与 condition 完全混淆。</td></tr>
+<tr><td><code>alpha</code></td><td>显著性阈值（padj），默认 0.05。</td></tr>
+<tr><td><code>lfc_shrink</code></td><td><code>false</code>（默认）/ <code>true</code>。true 时用 ashr 收缩每个比较的 log2FC，<strong>只新增</strong> <code>log2FoldChange_shrunk</code> 列，原列、pvalue、padj 不变。</td></tr>
+<tr><td><code>lfc_source</code></td><td><code>raw</code>（默认）/ <code>shrunk</code>。决定下游（Venn、富集、通路图、WGCNA hub）按倍数阈值筛选和判断上下调用哪一列；<code>shrunk</code> 必须同时 <code>lfc_shrink: true</code>。改它不会重跑 DESeq2。</td></tr>
+</table>
+
+<h3>5.4 下游分析（默认大多关闭，按需开启）</h3>
+<table>
+<tr><th>段</th><th>要点</th></tr>
+<tr><td><code>venn</code></td><td><code>enabled</code>、<code>padj_cutoff</code>、<code>min_abs_log2fc</code>；<code>plots</code> 下每个标签对应一组比较 ID，输出目录名即标签。<code>plot_type: auto</code> 按集合数选图：2–4 个画 Venn，5–9 个画 UpSet。</td></tr>
+<tr><td><code>enrichment</code></td><td><code>annotation_sources: [eggnog5, eggnog7]</code>；<code>comparisons</code> 填比较 ID；阈值 <code>gene_padj_cutoff</code>、<code>min_abs_log2fc</code>、<code>p_adjust_cutoff</code>；基因集大小 <code>min_gs_size</code>–<code>max_gs_size</code>；<code>plot_top_n</code>。</td></tr>
+<tr><td><code>pathway_visualization</code></td><td>沿用 enrichment 的来源、比较和阈值。<code>pathways: []</code> 自动选取显著 KEGG 通路，也可手填 <code>ko00010</code>（纯数字请加引号）。首次需能访问 KEGG 以下载底图，之后缓存在 <code>kegg_cache</code>。</td></tr>
+<tr><td><code>wgcna</code></td><td>需要 <strong>至少 15 个样本</strong>和一张 <code>traits.tsv</code>（第一列 sample_id，其余为数值性状，不能缺失或恒定）。软阈值扫描类型 <code>soft_threshold_network_type</code> 与建网类型 <code>network_type</code> 可分别选择；<code>power: null</code> 表示自动选取。</td></tr>
+<tr><td><code>wgcna.hub</code></td><td>从显著模块里按 |MM|≥0.8、|GS|≥0.2 筛候选基因，并标记差异基因；<code>annotation_source</code> 选 eggnog5 或 eggnog7；对整个模块做 GO/KEGG 富集（与主富集同口径）。</td></tr>
+<tr><td><code>wgcna.cytoscape</code></td><td><code>modules</code> 填实际模块颜色后才会导出网络。</td></tr>
+</table>
+
+<h3>5.5 资源（resources）</h3>
+<table>
+<tr><th>字段</th><th>说明</th></tr>
+<tr><td><code>cores</code> / <code>total_memory_gb</code></td><td>总调度预算，可用命令行 <code>--cores</code> / <code>--memory-gb</code> 覆盖。各任务的线程和内存申请见同段其余字段。</td></tr>
+<tr><td><code>tmp_dir</code></td><td>排序等临时文件目录，建议节点本地盘。</td></tr>
+</table>
+
+<h2 id="run">6 运行与续跑</h2>
+<pre><button class="copy">复制</button><code># 1) 先 dry-run：看任务清单和每个任务被触发的原因
+bash "$RNASEQ_TEMPLATE/run.sh" --config "$RNASEQ_PROJECT/config.yaml" --dry-run
+
+# 2) 正式运行（后台，日志写入文件）
+mkdir -p "$RNASEQ_PROJECT/logs"
+nohup bash "$RNASEQ_TEMPLATE/run.sh" --config "$RNASEQ_PROJECT/config.yaml" \
+      >> "$RNASEQ_PROJECT/logs/pipeline.log" 2>&1 &
+tail -f "$RNASEQ_PROJECT/logs/pipeline.log"      # Ctrl+C 只是退出查看，不会停止任务</code></pre>
+<table>
+<tr><th>选项</th><th>作用</th></tr>
+<tr><td><code>--config</code></td><td>项目 config.yaml（必填）</td></tr>
+<tr><td><code>--cores</code> / <code>--memory-gb</code></td><td>覆盖总线程 / 内存预算</td></tr>
+<tr><td><code>--dry-run</code></td><td>只列出计划，不执行</td></tr>
+<tr><td><code>--force-all</code></td><td>全部重算（慎用）</td></tr>
+</table>
+<div class="box ok"><p><strong>失败后续跑：</strong>读对应的日志（<code>logs/</code> 下按样本和步骤命名），修正原因，再执行同一条命令。入口带 <code>--rerun-incomplete</code>，会自动重做中断的任务。</p></div>
+<div class="box warn"><p><strong>修改配置后先 dry-run。</strong>Snakemake 会按文件、参数和命令的变化判断哪些任务需要重跑；例如改 <code>hisat2.known_splice_sites</code> 会重跑全部比对和下游，只改 <code>lfc_source</code> 或绘图样式则只重跑相应下游。</p></div>
+
+<h2 id="partial">7 局部运行入口</h2>
+<p>在已有结果的基础上只运行某一部分。入口之间互斥，每次只能选一个，都可加 <code>--dry-run</code> 先查看。</p>
+<table>
+<tr><th>选项</th><th>运行内容</th><th>前提</th></tr>
+<tr><td><code>--eggnog7-only</code></td><td>eggNOG 7 注释、OrgDb、分类图</td><td>参考蛋白已生成</td></tr>
+<tr><td><code>--orgdb-only eggnog5|eggnog7|both</code></td><td>OrgDb 与分类表、图</td><td>对应 eggNOG 注释已完成</td></tr>
+<tr><td><code>--venn-only</code></td><td>Venn / UpSet</td><td>差异结果已生成，<code>venn.enabled: true</code></td></tr>
+<tr><td><code>--enrichment-only</code></td><td>GO / KEGG 富集与图</td><td>差异结果与 OrgDb 已生成；需 <code>enrichment</code> 段</td></tr>
+<tr><td><code>--pathway-only</code></td><td>KEGG 通路图与 VST 热图</td><td>同上，并需 <code>pathway_visualization</code> 段</td></tr>
+<tr><td><code>--wgcna-only</code></td><td>WGCNA 准备、建网、性状关联</td><td><code>wgcna.enabled: true</code>；counts、samples、traits 已就绪</td></tr>
+<tr><td><code>--wgcna-hub-only</code></td><td>关键模块与候选基因</td><td><code>results/wgcna/trait_analysis.rds</code> 已存在</td></tr>
+<tr><td><code>--wgcna-export-only</code></td><td>Cytoscape 导出</td><td>已有网络与分块 TOM；<code>wgcna.cytoscape.modules</code> 已填写</td></tr>
+</table>
+<p class="small">缺少前提时入口会直接报错并说明缺什么，不会去启动原始数据分析。</p>
+
+<h2 id="results">8 结果目录</h2>
+<p>全部在 <code>$RNASEQ_PROJECT/results/</code>。想先看整体质量，打开 <code>qc/multiqc/multiqc_report.html</code>。</p>
+<table>
+<tr><th>目录</th><th>内容</th></tr>
+<tr><td><code>reference/</code></td><td>完整计数 GTF、最长 CDS 代表转录本注释、CDS/蛋白、HISAT2 索引；开启已知剪接位点时还有 <code>hisat2_splice_sites.txt</code></td></tr>
+<tr><td><code>qc/</code></td><td><code>raw/</code>、<code>clean/</code>（FastQC）、<code>fastp/</code>（每样本报告）、<code>multiqc/</code>（汇总）</td></tr>
+<tr><td><code>clean/</code>、<code>aligned/</code></td><td>清洗后 FASTQ；排序 BAM、索引和 HISAT2 比对统计</td></tr>
+<tr><td><code>quanti/</code></td><td>featureCounts 原始输出；<code>genes.counts / tpm / cpm</code>；每样本一张表；edgeR 的 <code>genes.tmm.cpm / logcpm</code> 与 <code>tmm_factors</code>；旧缩放的 <code>genes.TMM.TPM</code> 等（见第 10 节）</td></tr>
+<tr><td><code>de/</code></td><td><code>de_results.tsv</code>（全部比较合并）、<code>contrasts/*.tsv</code>（逐比较）、标准化 counts、size factors、DESeq2 模型 RDS、PCA 与样本距离图</td></tr>
+<tr><td><code>annotations/eggnog5|eggnog7/</code></td><td>eggNOG 注释、<code>orgdb/</code>（OrgDb 包、GO/KEGG/COG 分类表与图）。分类统计不是富集检验</td></tr>
+<tr><td><code>venn/图名/all|up|down/</code></td><td>集合表、区域表、图、各区域基因名单</td></tr>
+<tr><td><code>enrichment/来源/比较/</code></td><td><code>all|up|down</code> × <code>GO_BP|GO_CC|GO_MF|KEGG</code>：完整检验表、显著表、前景基因、点图与柱图</td></tr>
+<tr><td><code>pathways/来源/比较/</code></td><td>选中通路、通路基因、KO 倍数、热图矩阵；<code>pathview/</code> 和 <code>heatmaps/</code> 下为图</td></tr>
+<tr><td><code>wgcna/</code></td><td>VST 矩阵、基因过滤、样本聚类/PCA、软阈值诊断、模块基因与特征向量、模块-性状关联；<code>hub/</code> 为候选基因与模块富集；<code>TOM/</code>、<code>modules/</code> 为中间与明细</td></tr>
+</table>
+<p>差异表主要列：<code>baseMean</code>、<code>log2FoldChange</code>（分子 vs 分母，未收缩）、<code>lfcSE</code>、<code>pvalue</code>、<code>padj</code>、<code>significant</code>（仅 padj&lt;alpha，不含倍数门槛）；开启收缩后另有 <code>log2FoldChange_shrunk</code>。</p>
+
+<h2 id="check">9 运行后自检</h2>
+<pre><button class="copy">复制</button><code>bash "$RNASEQ_TEMPLATE/check_run.sh" "$RNASEQ_PROJECT"</code></pre>
+<p>脚本检查三件事：最近一次 Snakemake 日志是否 100% 完成；日志中有没有报错；关键结果是否存在且非空（含 BAM 数是否等于样本数、比较结果数是否等于比较表行数）。末行给出“运行成功”或列出 <code>[失败]</code> 项。</p>
+<h3>建议人工核对</h3>
+<ul>
+<li>MultiQC：每个样本的比对率、featureCounts 分配率是否正常，有无明显离群样本。</li>
+<li><code>de/pca.png</code>：样本是否按生物学分组聚集，重复是否靠在一起。</li>
+<li>首次用新数据时，先用 1–2 个组、每组 3 个样本试跑，确认无误再投全量。</li>
+</ul>
+
+<h2 id="rules">10 重要的方法约定</h2>
+<h3>10.1 三处过滤，规则各不相同</h3>
+<table>
+<tr><th>分支</th><th>保留哪些基因</th></tr>
+<tr><td>DESeq2</td><td>全部样本总 counts &gt; 20。低表达基因由 DESeq2 自身的独立过滤处理。</td></tr>
+<tr><td>edgeR TMM（<code>genes.tmm.*</code>）</td><td>总 counts &gt; 20，<strong>且每个样本 counts 都 &gt; 0</strong>（书中原条件）。</td></tr>
+<tr><td>WGCNA</td><td>使用自己的独立过滤（<code>min_count</code> / <code>min_samples</code>），不沿用上面两种。</td></tr>
+<tr><td>普通表达矩阵（counts/TPM/CPM）</td><td>不过滤，保留全部基因。</td></tr>
+</table>
+<p>DESeq2 不再要求“每个样本都大于 0”，是因为这会删掉在某一组沉默、另一组表达的开关型基因（以及组织特异基因），而它们正是差异分析最关心的对象。书中原来的写法以注释形式保留在 <code>scripts/run_deseq2.R</code> 中。</p>
+
+<h3>10.2 两套名字相近的 TMM 结果</h3>
+<ul>
+<li><code>genes.tmm.cpm.tsv</code>、<code>genes.tmm.logcpm.tsv</code>：edgeR 直接对<strong>原始 counts</strong> 做 TMM，是标准做法。</li>
+<li><code>genes.TMM.TPM.tsv</code>、<code>genes.legacy.TMM.CPM.tsv</code>：沿用旧案例，对取整后的 TPM/CPM 估计系数再缩放原值，<strong>不是</strong>原始 counts 的 TMM，仅为与旧结果对照而保留。新分析请优先用前者。</li>
+</ul>
+<p>DESeq2 本身只使用原始 counts，TPM/CPM/TMM 都不是它的输入。</p>
+
+<h3>10.3 其他约定</h3>
+<ul>
+<li>富集的背景是该比较中 DESeq2 给出有效 padj 的基因，再取各本体/KEGG 可注释者；GO 使用 OrgDb 的 GOALL（含祖先），KEGG 使用本地映射，不访问在线 KEGG。</li>
+<li>eggNOG 5 与 7 的注释、OrgDb 和结果目录各自独立，<strong>不要合并解释</strong>。建议以一套为主，另一套作敏感性对照。</li>
+<li>WGCNA 的 VST 用 <code>blind=FALSE</code>（用分组估计离散度趋势），这是 DESeq2 官方允许的用法；组织差异大的数据集，模块可能主要反映组织差异，必要时按组织分别建项目。</li>
+<li>log2FC 默认不收缩；如需按倍数阈值筛选又担心低表达噪声，开启 <code>lfc_shrink</code>。</li>
+</ul>
+
+<h2 id="trouble">11 常见问题</h2>
+<details><summary>启动就报“library_type 必须是 [...] 之一”</summary>
+<p>config 里的 <code>library_type</code> 仍是 <code>CHANGE_ME</code> 或拼写不对。按 5.1 节的方法确定后填 <code>unstranded</code>、<code>FR</code> 或 <code>RF</code>。</p></details>
+<details><summary>报“eggnog7.scratch_dir 空间不足”</summary>
+<p>提示里写明了该磁盘可用空间和需要的空间。把 <code>eggnog7.scratch_dir</code> 改到更大的节点本地盘（<code>df -hT</code> 可查看），或清理后重试。已有 eggNOG 7 注释结果时不会再做这项检查。</p></details>
+<details><summary>开启 lfc_shrink 报“需要 R 包 ashr”</summary>
+<p>r 环境里没有 ashr。执行 <code>install_envs.sh --only r</code> 后重试。</p></details>
+<details><summary>报“lfc_source: shrunk 需要同时设置 lfc_shrink: true”</summary>
+<p>两项必须一起开：先 <code>lfc_shrink: true</code> 重跑 DESeq2，下游才有收缩列可用。</p></details>
+<details><summary>wgcna.hub 用 eggnog7 时报“缺少列：Description”</summary>
+<p>旧版本的问题。eggNOG 7（mapper v3）的注释表没有 Description 列，当前版本已兼容，缺失时该列留空。</p></details>
+<details><summary>WGCNA 提示“至少需要 15 个样本”或“goodSamplesGenes 检测到异常样本”</summary>
+<p>前者是样本数不足，不要用组平均凑数。后者表示有样本被判为异常，程序<strong>不会自动删除</strong>；检查后在 <code>wgcna.exclude_samples</code> 中明确填写要排除的 sample_id。</p></details>
+<details><summary>自动软阈值没有找到 power</summary>
+<p>看 <code>results/wgcna/soft_threshold.pdf</code> 和 <code>soft_threshold.tsv</code>，在 <code>wgcna.power</code> 填一个正整数后续跑，不需要重新准备 VST。</p></details>
+<details><summary>dry-run 显示大量任务要重跑，原因是什么</summary>
+<p>dry-run 输出末尾的 <code>Reasons</code> 会写明：输入文件被更新、参数变化、代码变化或文件集合变化。用新目录或新路径运行旧项目时，脚本的绝对路径变了，也会被判为“输入集合变化”。确认无误再正式运行。</p></details>
+<details><summary>某一步失败了，怎么定位</summary>
+<p>日志在项目的 <code>logs/</code> 下：<code>{样本}.fastp.log</code>、<code>{样本}.alignment.log</code>、<code>featurecounts.log</code>、<code>deseq2.log</code>、<code>{eggnog}.orgdb.log</code> 等。HISAT2 的比对统计在 <code>results/aligned/{样本}.hisat2.log</code>。</p></details>
+
+<h2 id="versions">12 版本与变更</h2>
+<p>目录和压缩包按 <code>rnaseq_bookstyle_fixed_vN</code> 命名，每次迭代加 1，完整变更见模板根目录的 <code>CHANGES.md</code>。当前版本相对最初版本的主要变化：</p>
+<ul>
+<li>DESeq2 预过滤停用“每个样本 &gt; 0”；</li>
+<li>新增 <code>lfc_shrink</code> / <code>lfc_source</code>（ashr 收缩）；</li>
+<li>新增 <code>hisat2.known_splice_sites</code>（已知剪接位点）；</li>
+<li>WGCNA hub 的 GO 富集与主富集同口径，并兼容 eggNOG 7 注释；</li>
+<li><code>library_type</code> 填错时给出明确提示；eggNOG 7 复制数据库前检查磁盘空间；</li>
+<li>规则中重复的环境调用合并为 <code>RUN_TOOLS</code> / <code>RUN_R</code> 等公共前缀；</li>
+<li>新增 <code>check_envs.sh</code> 检查环境是否齐全；<code>ggplot2</code> 等绘图依赖显式写入环境清单；</li>
+<li><strong>软件环境由 micromamba 改为 pixi</strong>（<code>pixi.toml</code> + <code>pixi.lock</code>）；<code>run.sh</code> 与 <code>metadata.sh</code> 不再有 <code>--env-root</code>，<code>install_envs.sh</code> 不再有 <code>--update</code>；</li>
+<li>出版图改进：色觉友好的分类色板、PCA 填充点带描边、样本距离热图样本名竖排、UpSet 最多画 20 个交集且去掉网格、分类图按类别着色、模块-性状热图图例不再被截断。</li>
+</ul>
+<p class="small">技术依据与方法出处见 <code>docs/技术与来源.md</code>；各脚本的作用与调用顺序见 <code>docs/scripts文件作用与调用顺序.html</code>。</p>
+
+</main>
+</div>
+<script>
+document.querySelectorAll('.copy').forEach(function(b){
+  b.addEventListener('click',function(){
+    var t=b.parentElement.querySelector('code').innerText;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='已复制'},function(){
+      var r=document.createRange();r.selectNodeContents(b.parentElement.querySelector('code'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='已选中，按 Ctrl+C';
+    });
+    setTimeout(function(){b.textContent='复制'},1800);
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+sample_id	read1	read2	condition
+control_1	/absolute/path/control_1_1.fq.gz	/absolute/path/control_1_2.fq.gz	control
+control_2	/absolute/path/control_2_1.fq.gz	/absolute/path/control_2_2.fq.gz	control
+treated_1	/absolute/path/treated_1_1.fq.gz	/absolute/path/treated_1_2.fq.gz	treated
+treated_2	/absolute/path/treated_2_1.fq.gz	/absolute/path/treated_2_2.fq.gz	treated

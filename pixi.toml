@@ -1,0 +1,115 @@
+# pixi 环境清单：五个相互独立的环境，替代原来的 envs/*.yaml 与 micromamba。
+# 创建/补装：bash install_envs.sh [--only workflow|tools|r|eggnog5|eggnog7] [--locked]
+# 检查是否齐全：bash check_envs.sh
+# 首次 install 会生成 pixi.lock，请随模板一起保存；有了锁文件，换机器也能装出完全相同的软件。
+# 环境装在本目录的 .pixi/envs/ 下；想放到别处，用 pixi 的 detached-environments 配置，不需要改本文件。
+# 所有版本与原 envs/*.yaml 一致。
+
+[workspace]
+name = "rnaseq-bookstyle"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+channel-priority = "strict"
+
+# ---------------------------------------------------------------------------
+# workflow：Snakemake 以及 run.sh / metadata.sh 的 Python 依赖
+# ---------------------------------------------------------------------------
+[feature.workflow.dependencies]
+python = "3.12.*"
+snakemake-minimal = "==9.25.1"
+pyyaml = "==6.0.3"
+
+# ---------------------------------------------------------------------------
+# tools：质控、比对、计数、汇总；也提供 perl（旧 TMM 缩放脚本）和 gffread
+# ---------------------------------------------------------------------------
+[feature.tools.dependencies]
+python = "3.12.*"
+perl = "*"
+fastqc = "==0.12.1"
+fastp = "==1.3.7"
+multiqc = "==1.35"
+hisat2 = "==2.2.3"
+samtools = "==1.24"
+subread = "==2.1.1"
+gffread = "==0.12.9"
+
+# ---------------------------------------------------------------------------
+# eggnog5：eggNOG-mapper v2（配 eggNOG 5 数据库）
+# ---------------------------------------------------------------------------
+[feature.eggnog5.dependencies]
+python = "3.10.*"
+eggnog-mapper = "==2.1.15"
+diamond = "==2.0.15"            # 该 mapper 的 Bioconda 配方要求 DIAMOND <2.1
+
+# ---------------------------------------------------------------------------
+# eggnog7：eggNOG-mapper v3（配 eggNOG 7 数据库）
+# 两种搜索软件同时安装，由 config.yaml 的 eggnog7.search_method 选择其一。
+# eggnog-mapper 本身不是 Bioconda 包：install_envs.sh 用下面的编译依赖，从官方 v3.0.0-beta6 标签源码安装（校验 sha256）。
+# ---------------------------------------------------------------------------
+[feature.eggnog7.dependencies]
+python = "3.11.*"
+diamond = "==2.1.16"
+mmseqs2 = "==18.8cc5c"
+pip = "==25.2"
+biopython = "==1.85"
+psutil = "==7.1.0"
+xlsxwriter = "==3.2.9"
+cython = "==3.0.12"
+setuptools = "==80.9.0"
+wheel = "==0.45.1"
+c-compiler = "*"
+
+# ---------------------------------------------------------------------------
+# r：DESeq2 / edgeR / clusterProfiler / WGCNA / 绘图
+# ---------------------------------------------------------------------------
+[feature.r.dependencies]
+perl = "*"
+r-base = "4.5.*"
+bioconductor-deseq2 = "==1.50.2"
+bioconductor-edger = "==4.8.2"
+bioconductor-annotationforge = "==1.52.0"
+bioconductor-annotationdbi = "==1.72.0"
+"bioconductor-go.db" = "==3.22.0"
+bioconductor-clusterprofiler = "==4.18.4"
+# KEGG Pathview 通路图；仅通路可视化分支使用。
+bioconductor-pathview = "==1.50.0"
+r-jsonlite = "==2.0.0"
+# 公共论文绘图：距离热图、SVG 矢量导出、只读取 plotting 配置。
+r-pheatmap = "==1.0.13"
+r-svglite = "==2.2.2"
+r-yaml = "==2.3.12"
+r-ggvenn = "==0.1.19"
+r-ggvenndiagram = "==1.5.7"
+# 绘图脚本直接使用的包。
+r-ggplot2 = "==4.0.3"
+r-scales = "==1.4.0"
+r-png = "==0.1_9"
+r-systemfonts = "==1.3.2"
+# lfcShrink（differential_expression.lfc_shrink: true）使用 ashr；contrast 型比较只能用 ashr。
+r-ashr = "==2.2_63"
+# WGCNA 1.73 的 Conda 包只兼容旧 Bioconductor；install_envs.sh 从固定的 CRAN 源码安装。
+# 下面提供源码编译工具和运行依赖，保留上面已有的 R/Bioconductor 固定版本。
+c-compiler = "==2.0.0"
+cxx-compiler = "==2.0.0"
+make = "==4.4.1"
+curl = "==8.22.0"
+r-dynamictreecut = "==1.63_1"
+r-fastcluster = "==1.3.0"
+r-matrixstats = "==1.5.0"
+r-hmisc = "==5.3_0"
+bioconductor-impute = "==1.84.0"
+r-foreach = "==1.5.2"
+r-doparallel = "==1.0.17"
+bioconductor-preprocesscore = "==1.72.0"
+r-survival = "==3.8_12"
+r-rcpp = "==1.1.2"
+
+# ---------------------------------------------------------------------------
+# 环境：每个环境只含自己的 feature，不继承默认 feature
+# ---------------------------------------------------------------------------
+[environments]
+workflow = { features = ["workflow"], no-default-feature = true }
+tools = { features = ["tools"], no-default-feature = true }
+r = { features = ["r"], no-default-feature = true }
+eggnog5 = { features = ["eggnog5"], no-default-feature = true }
+eggnog7 = { features = ["eggnog7"], no-default-feature = true }
