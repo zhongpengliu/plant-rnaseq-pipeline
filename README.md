@@ -2,6 +2,10 @@
 
 English overview. The complete Chinese manual is in [README.zh-CN.md](README.zh-CN.md).
 
+![Plant RNA-seq Pipeline Architecture](docs/assets/plant_rnaseq_workflow_en.png)
+
+*Technical roadmap of v24: Stage 0 inputs and checks feed QC/alignment/quantification, differential expression, dual-eggNOG annotation and enrichment, signed WGCNA, and dual-track (online Pathview / offline publication) pathway visualization. Chips show the matching `run.sh` partial modes. Vector version: [SVG](docs/assets/plant_rnaseq_workflow_en.svg).*
+
 ## Scope
 
 This public source archive contains the workflow programs, reusable configuration templates, lightweight validation scripts, and documentation. It does **not** contain FASTQ files, genome FASTA/GTF, aligner indexes, eggNOG databases, real-read evidence, analysis tables, private reports, pixi or Python environments, or credentials.
@@ -114,7 +118,7 @@ rules/           Snakemake modules
 scripts/         analysis scripts, including scripts/pathway_pub/
 templates/       generic Slurm scripts
 resources/       local KEGG/COG name tables and plot fonts (not protein databases)
-docs/            manuals and simulated plot previews
+docs/            manuals, simulated plot previews, roadmap figures (docs/assets/)
 validation/      lightweight checks (no runtime evidence dumps)
 ```
 

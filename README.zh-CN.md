@@ -2,6 +2,10 @@
 
 英文总览见 [README.md](README.md)。本页为完整中文说明。
 
+![植物转录组分析流程技术路线图](docs/assets/plant_rnaseq_workflow_zh.png)
+
+*v24 技术路线图：阶段 0 的输入与自检依次进入质控/比对/定量、差异表达、eggNOG 双版本注释与富集、signed WGCNA，以及在线 Pathview / 离线发表级示意图的双轨通路可视化。标签为对应的 `run.sh` 局部运行模式。矢量版：[SVG](docs/assets/plant_rnaseq_workflow_zh.svg)。*
+
 ## 范围与边界
 
 本公开源码包提供流程程序、可复用配置模板、轻量校验脚本和文档。它**不含** FASTQ、基因组 FASTA/GTF、比对索引、eggNOG 数据库、真实测序产物、分析表格、私有报告、pixi / Python 运行环境或凭据。
@@ -114,7 +118,7 @@ rules/           Snakemake 模块
 scripts/         分析脚本，含 scripts/pathway_pub/
 templates/       通用 Slurm 模板
 resources/       本地 KEGG/COG 名称表与作图字体（不是蛋白注释库）
-docs/            说明书与模拟图预览
+docs/            说明书、模拟图预览与技术路线图（docs/assets/）
 validation/      轻量检查脚本（不含运行日志或私有结果）
 ```
 
