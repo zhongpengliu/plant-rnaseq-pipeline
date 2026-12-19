@@ -143,6 +143,14 @@ main <- function() {
     n_differential_genes = integer(nrow(selected)), n_heatmap_genes = integer(nrow(selected)),
     n_mapped_ko = integer(nrow(selected)), n_mixed_direction_ko = integer(nrow(selected)),
     n_constant_heatmap_genes = integer(nrow(selected)), selection = selected$selection)
+  # 离线作图读取生成这些表时实际使用的比较方向与阈值，避免误用后来修改的配置。
+  summary$contrast_id <- rep(opt$contrast, nrow(summary))
+  summary$factor <- rep(factor_name, nrow(summary))
+  summary$numerator <- rep(groups[1L], nrow(summary))
+  summary$denominator <- rep(groups[2L], nrow(summary))
+  summary$gene_padj_cutoff <- rep(alpha, nrow(summary))
+  summary$min_abs_log2fc <- rep(min_fc, nrow(summary))
+  summary$lfc_source <- rep(if (is.null(opt[["lfc-source"]])) "raw" else opt[["lfc-source"]], nrow(summary))
   for (i in seq_len(nrow(summary))) {
     rows <- genes[genes$Pathway == summary$Pathway[i], , drop = FALSE]
     kos <- ko_values[ko_values$Pathway == summary$Pathway[i], , drop = FALSE]

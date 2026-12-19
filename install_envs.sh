@@ -31,28 +31,19 @@ for name in workflow tools r eggnog5 eggnog7; do
     # $locked 为空时不传参数。
     "$PIXI" install --manifest-path "$PIXI_MANIFEST" --environment "$name" \
         --run-post-link-scripts $locked
-    # 以下两个环境还有 conda 之外的固定来源软件；每次都检查，安装中断后重跑即可续上。
+    # 检查和补充外部软件或数据；每次都检查，安装中断后重跑即可续上。
     if [[ $name == eggnog7 ]]; then
         # eggNOG-mapper v3 不是 Bioconda 包：按官方标签源码安装，并校验压缩包 sha256。
         in_env eggnog7 python -m pip install --no-build-isolation --no-deps \
             'eggnog-mapper @ https://codeload.github.com/eggnogdb/eggnog-mapper/tar.gz/refs/tags/v3.0.0-beta6#sha256=dd01913f7790b2342b7a94b3695254d537986c7226fdb6a42a13e1b3589f5b38'
     fi
     if [[ $name == r ]]; then
-        # Conda 的 WGCNA 1.73 二进制包要求旧 R/Bioconductor；从 CRAN 编译可保留当前固定版本。
-        # 指定环境自身的 library，避免把包装进用户目录，或误用用户目录里同名的包。
-        prefix=$(in_env r bash -c 'printf %s "$CONDA_PREFIX"')
-        installed=$(in_env r Rscript --vanilla -e \
-            'cat(tryCatch(as.character(packageVersion("WGCNA", lib.loc=file.path(Sys.getenv("CONDA_PREFIX"), "lib/R/library"))), error=function(e) "missing"))')
-        if [[ $installed != 1.73 ]]; then
-            mkdir -p "$SCRIPT_DIR/.pixi/sources"
-            source_file="$SCRIPT_DIR/.pixi/sources/WGCNA_1.73.tar.gz"
-            in_env r curl --fail --location --retry 3 \
-                'https://cran.r-project.org/src/contrib/Archive/WGCNA/WGCNA_1.73.tar.gz' -o "$source_file"
-            printf '%s  %s\n' 'e8a0a367a93190dd9f738578a82d31856e004b9de46d2775e4ed0f44a95063ce' "$source_file" | sha256sum --check -
-            R_LIBS_USER='' R_LIBS_SITE='' in_env r R CMD INSTALL --library="$prefix/lib/R/library" "$source_file"
-        fi
-        R_LIBS_USER='' R_LIBS_SITE='' in_env r Rscript --vanilla -e \
-            'library(WGCNA); stopifnot(packageVersion("WGCNA") == "1.73"); cat("[OK] WGCNA 1.73 已安装并可加载。\n")'
+        in_env r bash "$SCRIPT_DIR/scripts/install_annotation_data.sh"
+        R_LIBS_USER='' R_LIBS_SITE='' in_env r Rscript --vanilla -e '
+            suppressPackageStartupMessages(library(GSVA, lib.loc = .Library))
+            for (pkg in c("GO.db", "org.Hs.eg.db", "WGCNA")) loadNamespace(pkg, lib.loc = .Library)
+            stopifnot(packageVersion("WGCNA") == "1.74", packageVersion("GSVA") == "2.4.9",
+                      packageVersion("GO.db") == "3.22.0", packageVersion("org.Hs.eg.db") == "3.22.0")'
     fi
 done
 echo "[完成] 请运行 bash check_envs.sh 复核；pixi.lock 请随模板一起保存。"

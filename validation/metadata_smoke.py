@@ -5,7 +5,6 @@ import itertools
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -39,20 +38,13 @@ class MetadataTests(unittest.TestCase):
         self.project.mkdir()
         self.raw.mkdir()
         self.outside.mkdir()
-        binaries = self.base / "bin"
-        binaries.mkdir()
-        shim = binaries / "micromamba"
-        shim.write_text(f"#!{sys.executable}\nimport os, sys\na=sys.argv[1:]\n"
-                        "assert a[:2] == ['run', '-p'] and a[3:5] == ['python', '-'], a\n"
-                        "os.execv(sys.executable, [sys.executable, *a[4:]])\n")
-        shim.chmod(0o755)
-        self.environment = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ["PATH"],
-                                METADATA_TEST_RAW=str(self.raw))
+        self.environment = dict(os.environ, METADATA_TEST_RAW=str(self.raw))
         self.config_path = self.project / "config.yaml"
         self.config = {"raw_dir": "../raw reads", "samples": "tables/samples.tsv", "contrasts": "tables/contrasts.tsv"}
         self.save_config()
 
     def save_config(self):
+        self.config.setdefault("metadata", {}).setdefault("allow_inferred_groups", True)
         self.config_path.write_text(yaml.safe_dump(self.config, allow_unicode=True, sort_keys=False))
 
     def pair(self, sample, folder=None, r1="_1.fq.gz", r2="_2.fq.gz"):
@@ -71,7 +63,7 @@ class MetadataTests(unittest.TestCase):
 
     def run_metadata(self, *args, ok=True):
         command = ["bash", str(ROOT / "metadata.sh"), "--config", str(self.config_path),
-                   "--env-root", str(self.base / "environment root"), *args]
+                   *args]
         result = subprocess.run(command, text=True, capture_output=True, env=self.environment, cwd=self.outside)
         if ok:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -96,7 +88,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         return result.stdout + result.stderr
 
-    def test_legacy_27_samples_9_groups_72_directions_and_no_metadata_section(self):
+    def test_legacy_27_samples_9_groups_72_directions_with_explicit_inference(self):
         names = [f"{prefix}-{level}-{rep}" for prefix in ("LL", "ML", "NL")
                  for level in (1, 2, 3) for rep in (1, 2, 3)]
         for sample in reversed(names):

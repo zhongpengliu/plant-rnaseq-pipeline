@@ -1,10 +1,4 @@
-"""v21 可靠性检查，并复用 v20 的三组输入检查。
-
-在已安装的 workflow 环境中运行：
-  .pixi/envs/workflow/bin/python validation/v21_input_checks.py
-
-测试使用临时项目，不写入正式分析结果目录。
-"""
+"""Standalone launcher regression tests with temporary projects."""
 from pathlib import Path
 import os
 import sys
@@ -18,7 +12,7 @@ sys.path.insert(0, str(ROOT / "validation"))
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 from intersection_dir import MANAGED_FILES, check_intersection_output  # noqa: E402
-from v20_input_checks import InputChecks  # noqa: F401,E402
+import test_samples
 
 
 def write_managed_tree(directory, missing=()):
@@ -68,7 +62,7 @@ class IntersectionDirUnit(unittest.TestCase):
             self.assertIn("不是目录", check_intersection_output(as_file))
 
 
-class V21LauncherChecks(InputChecks):
+class IntersectionLauncherChecks(test_samples.InputChecks):
     def _contrast_ids(self):
         rows = (self.project / "contrasts.tsv").read_text().splitlines()[1:]
         return [line.split("\t")[0] for line in rows if line.strip()]
@@ -152,6 +146,23 @@ class V21LauncherChecks(InputChecks):
         self.assertNotIn("非本规则管理", text)
         self.assertNotRegex(text, r"Nothing to be done")
 
+    def test_managed_links_are_blocked(self):
+        self._enable_intersection()
+        dest = self._intersection_dir()
+        dest.mkdir(parents=True)
+        original = self.project / "original"
+        original.write_text("keep me")
+        for link in ("symlink", "hardlink", "directory"):
+            with self.subTest(kind=link):
+                target = dest / ("all" if link == "directory" else "summary.tsv")
+                if link == "hardlink":
+                    target.hardlink_to(original)
+                else:
+                    target.symlink_to(self.project if link == "directory" else original)
+                self.invoke("run.sh", "--intersection-enrichment-only", "--dry-run", error="非本规则管理")
+                self.assertEqual(original.read_text(), "keep me")
+                target.unlink()
+
     def test_intersection_unmanaged_file_is_blocked(self):
         self._enable_intersection()
         dest = self._intersection_dir()
@@ -202,12 +213,6 @@ class V21LauncherChecks(InputChecks):
             ["bash", str(ROOT / script), "--config", str(config_path), *args],
             cwd=self.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
-
-
-# Make parent InputChecks.invoke still work when those tests run:
-# v20 tests call invoke() on InputChecks, which we must not break.
-# Imported InputChecks keeps its original invoke. V21LauncherChecks overrides it.
-# But InputChecks.invoke does not return stdout; that's fine for v20 tests.
 
 
 if __name__ == "__main__":

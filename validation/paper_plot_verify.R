@@ -61,6 +61,8 @@ stopifnot(nrow(contrasts) == 72L)
 code <- file.path(work, "script source with spaces")
 dir.create(code, showWarnings = FALSE)
 file.copy(file.path(root, "scripts", c("run_deseq2.R", "plot_deseq2.R", "plot_style.R")), code, overwrite = TRUE)
+dir.create(file.path(code, "lib"))
+stopifnot(all(file.copy(file.path(root, "scripts/lib", c("common.R", "design.R")), file.path(code, "lib"))))
 run_de <- function(label, plotting) {
   config$plotting <- plotting
   config_path <- file.path(work, paste0(label, " config.yaml"))

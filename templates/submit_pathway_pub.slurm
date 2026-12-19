@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Publication pathway figures (v24 --pathway-pub-only).
-# Offline and table-driven. Writes only to <project>/results/pathways_pub/.
+# Publication pathway figures (v25 --pathway-pub-only).
+# Prepare .venv_pathway_pub with scripts/pathway_pub/install_pathway_pub_env.sh.
+# Set the partition and paths, then create <project>/logs before sbatch opens its files.
+# Reads the paired tables under results/pathways/ and saves figures in results/pathways_pub/.
 # Does not start Pathview, Snakemake, or a KEGG network call.
 #SBATCH --job-name=pathway_pub
 #SBATCH --partition=your_partition

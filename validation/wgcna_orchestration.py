@@ -1,20 +1,18 @@
-"""开发验收：真实 Snakemake、DESeq2 和 WGCNA；只替代 micromamba 环境启动。
+"""开发验收：真实 Snakemake、DESeq2 和 WGCNA；使用已安装的 Pixi 环境并记录 R 调用。
 
-使用含 snakemake/PyYAML 的 Python，Rscript 及 WGCNA 1.73 必须已安装。
-R_LIBS_USER 可以指定现有 R 库。这里不运行 FASTQ、比对或注释工具。
+使用 Pixi workflow 环境的 Python，r 环境须已安装 DESeq2 和 WGCNA。
+这里不运行 FASTQ、比对或注释工具。
 """
 import csv
 import hashlib
 import itertools
 import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 import yaml
+from pixi_fixture import copy_source, real_r_env
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,32 +25,10 @@ class WgcnaWorkflow(unittest.TestCase):
         self.project = self.base / "project with spaces"
         self.project.mkdir()
         self.template = self.base / "template with spaces"
-        shutil.copytree(ROOT, self.template, ignore=shutil.ignore_patterns(
-            "validation", ".envs", ".snakemake", "__pycache__", ".DS_Store"))
-        self.bin = self.base / "bin"
-        self.bin.mkdir()
-        self.log = self.base / "environment_calls.jsonl"
-        rscript = shutil.which("Rscript")
-        self.assertIsNotNone(rscript)
-        launcher = self.bin / "micromamba"
-        launcher.write_text("#!" + sys.executable + "\n" + '''import json, os, sys
-from pathlib import Path
-args = sys.argv[1:]
-with open(os.environ["WGCNA_CALL_LOG"], "a") as handle:
-    handle.write(json.dumps(args) + "\\n")
-assert args[:2] == ["run", "-p"], args
-command = args[3:]
-if command[0] == "python": command[0] = sys.executable
-elif command[0] == "Rscript": command[0] = os.environ["WGCNA_REAL_RSCRIPT"]
-else: raise SystemExit("Unexpected analysis command: " + str(command))
-os.execv(command[0], command)
-''')
-        launcher.chmod(0o755)
-        (self.bin / "snakemake").symlink_to(Path(sys.executable).parent / "snakemake")
-        self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
-                        WGCNA_CALL_LOG=str(self.log), WGCNA_REAL_RSCRIPT=rscript,
-                        XDG_CACHE_HOME=str(self.base / "cache"),
-                        OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        copy_source(self.template)
+        self.env = real_r_env(self.base)
+        self.log = Path(self.env["R_CALL_LOG"])
+        rscript = ROOT / ".pixi/envs/r/bin/Rscript"
         # 与科学验收相同的三组共表达信号；仅供测试，不是真实实验数据。
         fixture = self.base / "fixture.R"
         fixture.write_text('''args <- commandArgs(TRUE)
@@ -94,20 +70,21 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
                 handle.write(f"{sid}\t{12 + i * .19}\t{.8 + (i % 7) * .03}\n")
         self.config = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
         self.assertEqual(self.config["wgcna"]["soft_threshold_network_type"], "signed")
-        self.assertEqual(self.config["wgcna"]["network_type"], "unsigned")
-        self.assertEqual(self.config["wgcna"]["tom_type"], "unsigned")
+        self.assertEqual(self.config["wgcna"]["network_type"], "signed")
+        self.assertEqual(self.config["wgcna"]["tom_type"], "signed")
         self.config["library_type"] = "unstranded"
         self.config["resources"].update(cores=1, total_memory_gb=64)
         # 保留旧 unsigned 数值基准；新增示例的 signed 扫描由独立类型测试覆盖。
         self.config["wgcna"].update(enabled=True, max_block_size=100, min_module_size=15,
                                      r2_cutoff=.9999999, power=None,
-                                     soft_threshold_network_type="unsigned", tom_type="unsigned")
+                                     network_type="unsigned", soft_threshold_network_type="unsigned", tom_type="unsigned")
+        self.config["wgcna"]["cytoscape"]["plot_networks"] = False
+        self.config["plotting"].update(font_family="sans", dpi=72)
         self.cfg = self.project / "config.yaml"
 
     def run_workflow(self, flag="--wgcna-only", success=True, dry=False):
         self.cfg.write_text(yaml.safe_dump(self.config, sort_keys=False))
-        cmd = ["bash", str(self.template / "run.sh"), "--config", str(self.cfg),
-               "--env-root", str(self.base / "environment prefixes"), flag]
+        cmd = ["bash", str(self.template / "run.sh"), "--config", str(self.cfg), flag]
         if dry:
             cmd.append("--dry-run")
         result = subprocess.run(cmd, cwd=self.base, env=self.env, text=True, capture_output=True)
@@ -119,14 +96,14 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
 
     def scripts_run(self):
         calls = self.environment_calls()
-        return [Path(args[4]).name for args in calls if args[3] == "Rscript"]
+        return [Path(args[0]).name for args in calls]
 
     def environment_calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 
     def last_options(self, script):
-        return next(args[5:] for args in reversed(self.environment_calls())
-                    if args[3] == "Rscript" and Path(args[4]).name == script)
+        return next(args[1:] for args in reversed(self.environment_calls())
+                    if Path(args[0]).name == script)
 
     def digest(self, path):
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -135,6 +112,14 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
         with Path(path).open() as handle:
             return list(csv.DictReader(handle, delimiter="\t"))
 
+    def test_automatic_power_requires_consistent_network_type(self):
+        settings = self.config["wgcna"]
+        settings.update(soft_threshold_network_type="signed", network_type="unsigned", power=None)
+        self.assertIn("soft_threshold_network_type", self.run_workflow(dry=True, success=False))
+        settings["power"] = 6
+        self.assertIn("rule wgcna_network:", self.run_workflow(dry=True))
+        self.assertFalse(self.scripts_run())
+
     def test_real_partial_runs_and_configuration_dependencies(self):
         self.run_workflow(dry=True)
         self.assertFalse(self.scripts_run())
@@ -142,7 +127,7 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
         self.assertIn("wgcna_network", failure)
         work = self.project / "results/wgcna"
         prepared = work / "prepared.rds"
-        self.assertTrue(prepared.is_file())
+        self.assertTrue(prepared.is_file(), failure[-3000:])
         self.assertTrue((work / "soft_threshold.pdf").is_file())
         self.assertIn("自动软阈值未找到", (self.project / "logs/wgcna_network.log").read_text())
         self.assertEqual(self.scripts_run(), ["wgcna_prepare.R", "wgcna_network.R"])
@@ -154,11 +139,21 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
         self.assertEqual(self.digest(prepared), prep_hash)
         self.assertEqual(self.scripts_run().count("wgcna_prepare.R"), 1)
         self.assertEqual(len(self.read_rows(work / "samples_used.tsv")), 27)
+        stability = self.read_rows(work / "module_stability.tsv")
+        self.assertTrue(stability)
+        self.assertTrue(all(row["evaluated"] == "FALSE" and row["valid_folds"] == "0"
+                            and row["total_folds"] == "27" for row in stability))
         for log in ("wgcna_prepare.log", "wgcna_network.log"):
             self.assertNotIn("Allowing multi-threading", (self.project / "logs" / log).read_text())
         before = len(self.scripts_run())
         self.assertIn("Nothing to be done", self.run_workflow())
         self.assertEqual(len(self.scripts_run()), before)
+        self.config["wgcna"]["assess_stability"] = True
+        preview = self.run_workflow(dry=True)
+        self.assertIn("rule wgcna_network:", preview)
+        self.assertNotIn("rule wgcna_prepare:", preview)
+        self.assertEqual(len(self.scripts_run()), before)
+        self.config["wgcna"]["assess_stability"] = False
         print("PASS scheduling 01: auto failure preserves diagnosis; manual power resumes without preparation; 27 samples, one thread, unchanged run.")
 
         network = work / "network.rds"
@@ -252,14 +247,14 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
         self.assertEqual([self.digest(self.counts), self.digest(self.samples)], input_hashes)
         print("PASS scheduling types: TOM or formal network changes skip preparation; scan type reruns preparation and descendants; signed hybrid is one argument; enabled export is downstream.")
 
-        # 旧项目缺少新增字段：扫描沿用 network_type，TOM 默认 unsigned。
+        # 省略类型字段时扫描沿用建网类型，signed hybrid 使用 signed TOM。
         self.config["wgcna"].pop("soft_threshold_network_type")
         self.config["wgcna"].pop("tom_type")
         before = len(self.scripts_run())
-        self.run_workflow()
-        self.assertEqual(self.scripts_run()[before:], ["wgcna_network.R", "wgcna_traits.R"])
+        self.assertIn("Nothing to be done", self.run_workflow())
+        self.assertEqual(len(self.scripts_run()), before)
         options = self.last_options("wgcna_network.R")
-        self.assertEqual(options[options.index("--tom-type") + 1], "unsigned")
+        self.assertEqual(options[options.index("--tom-type") + 1], "signed")
         # 改变旧字段仍会改变扫描；不把旧配置无声地切换成示例的新 signed 默认。
         before = len(self.scripts_run())
         self.config["wgcna"]["network_type"] = "unsigned"
@@ -267,11 +262,13 @@ write.table(data.frame(gene_id=ids,counts[,rev(samples$sample_id)],check.names=F
         self.assertEqual(self.scripts_run()[before:], ["wgcna_prepare.R", "wgcna_network.R", "wgcna_traits.R"])
         options = self.last_options("wgcna_prepare.R")
         self.assertEqual(options[options.index("--network-type") + 1], "unsigned")
+        options = self.last_options("wgcna_network.R")
+        self.assertEqual(options[options.index("--tom-type") + 1], "unsigned")
         before = len(self.scripts_run())
         self.config["wgcna"].update(soft_threshold_network_type="unsigned", tom_type="unsigned")
         self.assertIn("Nothing to be done", self.run_workflow())
         self.assertEqual(len(self.scripts_run()), before)
-        print("PASS compatibility: old config scan inherits network_type; TOM defaults unsigned; explicit equivalent defaults do not rerun jobs.")
+        print("PASS compatibility: old config scan inherits network_type; TOM follows network; explicit equivalent defaults do not rerun jobs.")
 
         cyto["modules"] = []
         self.config["wgcna"]["min_count"] = 11

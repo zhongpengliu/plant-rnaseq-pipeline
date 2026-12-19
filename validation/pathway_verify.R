@@ -155,6 +155,12 @@ reverse_out <- run("actual reverse", c("--pathways" = "00010", "--enrichment" = 
   "--de-results" = file.path(work, "de.reverse.tsv"), "--contrast" = "C1_vs_C2"))
 forward_genes <- read_tsv(file.path(forward_out, "pathway_genes.tsv"))
 reverse_genes <- read_tsv(file.path(reverse_out, "pathway_genes.tsv"))
+reverse_metadata <- read_tsv(file.path(reverse_out, "summary.tsv"))
+stopifnot(identical(reverse_metadata$contrast_id, "C1_vs_C2"),
+          identical(reverse_metadata$factor, "condition"),
+          identical(reverse_metadata$numerator, "C1"),
+          identical(reverse_metadata$denominator, "C2"),
+          identical(reverse_metadata$lfc_source, "raw"))
 reverse_genes <- reverse_genes[match(forward_genes$gene_id, reverse_genes$gene_id), ]
 near(as.numeric(forward_genes$log2FoldChange), -as.numeric(reverse_genes$log2FoldChange))
 stopifnot(all(reverse_genes$direction == ifelse(forward_genes$direction == "up", "down", "up")))
@@ -175,5 +181,7 @@ invisible(run("missing model", c("--model" = file.path(work, "absent.rds")), FAL
 invisible(run("missing contrast", c("--contrast" = "absent"), FALSE))
 invisible(run("bad pathway", c("--pathways" = "hsa00010"), FALSE))
 zero_alpha <- run("zero alpha", c("--gene-padj-cutoff" = "0"))
+stopifnot(all(read_tsv(file.path(zero_alpha, "summary.tsv"))$gene_padj_cutoff == "0"),
+          all(read_tsv(file.path(no_genes, "summary.tsv"))$min_abs_log2fc == "100"))
 stopifnot(!any(as.logical(read_tsv(file.path(zero_alpha, "pathway_genes.tsv"))$significant)))
 cat("PASS 06: missing model/contrast and invalid pathway fail nonzero; zero gene cutoff yields no differential genes.\nALL SYNTHETIC SCIENTIFIC CHECKS PASSED.\n")

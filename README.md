@@ -1,14 +1,36 @@
-# Plant RNA-seq workflow v24 (public v1.0.0)
+# Plant RNA-seq workflow v25
 
 English overview. The complete Chinese manual is in [README.zh-CN.md](README.zh-CN.md).
 
 ![Plant RNA-seq Pipeline Architecture](docs/assets/plant_rnaseq_workflow_en.png)
 
-*Technical roadmap of v24: Stage 0 inputs and checks feed QC/alignment/quantification, differential expression, dual-eggNOG annotation and enrichment, signed WGCNA, and dual-track (online Pathview / offline publication) pathway visualization. Chips show the matching `run.sh` partial modes. Vector version: [SVG](docs/assets/plant_rnaseq_workflow_en.svg).*
+*Historical v24 architecture diagram. For v25 use the commands below and the [configuration guide](config/README.md).*
+
+## Standalone v25
+
+Check out or extract this source in a writable directory and create a new project from its templates. Supply your own reads, reference and databases. No earlier workflow checkout, environment, index or output tree is needed.
+
+```bash
+bash install_envs.sh --locked
+bash check_envs.sh
+bash new_project.sh /path/to/project
+# Edit config.yaml, samples.tsv and contrasts.tsv in the new project.
+bash run.sh --config /path/to/project/config.yaml --core-only --dry-run
+bash run.sh --config /path/to/project/config.yaml --core-only
+bash check_quality.sh --core-only /path/to/project
+```
+
+Keep the template sections in place. Core mode needs no eggNOG data. For a full run configure both eggNOG databases, taxonomy and OrgDB metadata, then omit `--core-only`.
+
+- Supply explicit read pairs and groups. Filename inference requires `metadata.allow_inferred_groups`. Swapping mates invalidates affected cleaning, alignment, counting and downstream results. Reference protein mappings must agree with counted gene IDs and selected transcripts.
+- The model preflight checks replication, confounding and rank. Positive log2FC means higher expression in the numerator. Review `significant`, `is_DEG`, `regulation`, optional shrinkage, joint BH for prespecified `primary_comparisons` and the separate thresholds of downstream modules.
+- ORA uses finite padj and selected log2FC in both single and intersection backgrounds. Coverage reports distinguish unknown IDs from missing annotations. WGCNA defaults to signed networks. Automatic power uses a matching scan type. Optional leave-one-out stability checks keep module membership fixed.
+- Each actual Snakemake invocation stores private snapshots and run metadata in `results/provenance/`. Fill in reference and database `release` fields when known. See [quality checks](docs/quality.md) and the [validation guide](validation/README.md).
+
 
 ## Scope
 
-This public source archive contains the workflow programs, reusable configuration templates, lightweight validation scripts, and documentation. It does **not** contain FASTQ files, genome FASTA/GTF, aligner indexes, eggNOG databases, real-read evidence, analysis tables, private reports, pixi or Python environments, or credentials.
+This public source archive contains the workflow programs, reusable configuration templates, validation scripts, and documentation. It does **not** contain FASTQ files, genome FASTA/GTF, aligner indexes, eggNOG databases, real-read evidence, analysis tables, private reports, pixi or Python environments, or credentials.
 
 `/path/to/genome.fa`, `/path/to/project`, `CHANGE_ME` and `your_partition` are unconfigured placeholders, not usable fake data. Copy the source into a writable project, fill the templates (see [config/README.md](config/README.md)), install the documented tools, then run identity and resource checks. Templates alone are not a completed project. This release does not claim a one-click rerun of any private study, experimental wet-lab validation, or the absence of every software error.
 
@@ -26,9 +48,9 @@ Third-party tools keep their own licenses and citation requirements; see [THIRD_
 | Annotation | eggNOG-mapper v2 (eggNOG 5) and v3 (eggNOG 7), custom OrgDB | `results/annotations/` |
 | Overlap plots | Venn / UpSet | `results/venn/` |
 | ORA enrichment | clusterProfiler (GO / KEGG, including intersections) | `results/enrichment/` |
-| GSEA / GSVA | fgsea / GSVA on DESeq2 Wald `stat` | `results/gsea_gsva/` |
+| GSEA / GSVA | fgsea on Wald `stat`, GSVA + limma on normalized expression | `results/gsea_gsva/` |
 | Pathview maps | pathview (needs KEGG access on first use) | `results/pathways/` |
-| Publication pathway figures | offline matplotlib schemes (v24) | `results/pathways_pub/` |
+| Publication pathway figures | offline matplotlib schemes | `results/pathways_pub/` |
 | WGCNA | signed blockwise WGCNA, trait correlation, Cytoscape export, concentric-ring networks, hub annotation | `results/wgcna/` |
 
 Default DE thresholds used by downstream filters are `padj < 0.05` and `|log2FC| >= 1`, unless you change them in `config.yaml`. WGCNA is a separate signed network on independently filtered counts; it does not start from the DE gene list.
@@ -62,7 +84,7 @@ Snakemake rules live in `rules/*.smk`. Failed jobs can be resumed with the same 
 ## Quick start
 
 1. Install [pixi](https://pixi.sh) (or set `PIXI_BIN`) on Linux x86_64.
-2. From the workflow root: `bash install_envs.sh` then `bash check_envs.sh`.
+2. From the workflow root: `bash install_envs.sh --locked` then `bash check_envs.sh`.
 3. `bash new_project.sh /path/to/project` and edit `/path/to/project/config.yaml`, `samples.tsv` and `contrasts.tsv`. Fill genome, annotation, eggNOG database paths, library type and OrgDB taxonomy fields. See [config/README.md](config/README.md).
 4. Plan: `./run.sh --config /path/to/project/config.yaml --dry-run`
 5. Run on an allocation that matches `resources.cores` and `resources.total_memory_gb`, or pass `--cores` and `--memory-gb`. Example Slurm templates are in `templates/`.
@@ -72,17 +94,17 @@ Optional environments:
 
 ```
 bash scripts/install_cytoscape_plot_env.sh      # concentric-ring WGCNA figures
-bash scripts/install_gsea_gsva_env.sh           # if GSEA/GSVA packages are not yet available
 bash scripts/pathway_pub/install_pathway_pub_env.sh
 ```
 
 ## Common `--*-only` modes
 
-These flags are mutually exclusive. Partial modes require the documented upstream files to already exist; they will not start a full raw-data rerun.
+Choose one mode. Core mode starts with reads. Other partial modes require the upstream files listed below.
 
 | Flag | What it runs | Typical prerequisite |
 | --- | --- | --- |
 | *(none)* | Full DAG enabled by `config.yaml` | Filled config + FASTQ + references |
+| `--core-only` | FASTQ through DESeq2 and plots | Paired reads, reference and design tables |
 | `--eggnog7-only` | eggNOG 7 annotation and OrgDB plots | Protein FASTA from reference prep |
 | `--orgdb-only {eggnog5\|eggnog7\|both}` | Rebuild OrgDB / plots | Existing mapper annotation files |
 | `--venn-only` | Venn / UpSet | DE contrast tables |
@@ -111,7 +133,7 @@ These flags are mutually exclusive. Partial modes require the documented upstrea
 ## Layout
 
 ```
-run.sh, install_envs.sh, check_envs.sh, check_run.sh, new_project.sh, metadata.sh
+run.sh, install_envs.sh, check_envs.sh, check_run.sh, check_quality.sh, new_project.sh, metadata.sh
 pixi.toml, pixi.lock, Snakefile
 config/          templates and config/README.md
 rules/           Snakemake modules

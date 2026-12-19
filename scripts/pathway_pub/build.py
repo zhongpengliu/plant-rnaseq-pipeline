@@ -57,22 +57,23 @@ vmin=-2 / vmax=2). These figures do not use Pathview or official KEGG basemaps.
 ## Previews
 
 See `preview/` for a copy of one annotation source / contrast combination
-(eggNOG5 plus a preferred or first available contrast, when present).
+(first available contrast, preferring eggNOG5).
 
 ## All figures
 
 `{eggnog5,eggnog7}/{contrast_id}/koXXXXX.{png,pdf,svg}`
 
-Default subtitle labels for contrast IDs named `LL_*_vs_NL_*` are
-LL_1 = 30 days, LL_2 = 45 days, LL_3 = 60 days. Other contrast IDs use the
-contrast name as the subtitle. Override or extend this map in
-`scripts/pathway_pub/dataio.py` if your experiment uses different labels.
+Subtitles show the numerator vs denominator recorded in the pathway summary
+or the contrast ID when the input lacks that metadata. No time points are inferred.
+See `notes/comparisons.tsv` for directions, thresholds and fold-change sources.
+Blank fields indicate that these settings were unavailable in the input.
+Gene significance comes from the `significant` column in `pathway_genes.tsv`.
 
-Colour = unweighted mean log2FC of all unique genes mapped to that enzyme's KO
-set in the contrast table. Grey dashed boxes: not detected, or detected but not
-differentially expressed (padj < 0.05 and |log2FC| >= 1). An asterisk marks
-enzymes whose significant isoforms have opposite log2FC signs; the box is still
-coloured with the all-gene mean.
+Colour is the unweighted mean log2FC of unique genes mapped to the enzyme's KO
+set after annotation filters. Grey dashed boxes have no significant mapped
+gene, including cases with no data for that pathway. An asterisk marks
+enzymes whose significant genes have opposite log2FC signs. The box still
+shows the all-gene mean.
 
 This directory is new output (`results/pathways_pub/`). Official Pathview and
 heatmap products under `results/pathways/` are not overwritten.
@@ -86,12 +87,10 @@ def _flatten_status(source, contrast, pathway, st_map):
     return rows
 
 
-def write_tsv(path, rows):
-    if not rows:
-        return
+def write_tsv(path, rows, fields=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()), delimiter="\t")
+        writer = csv.DictWriter(handle, fieldnames=fields or list(rows[0]), delimiter="\t")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -176,29 +175,22 @@ def main(argv=None):
     print(f"OUTPUT {output_dir}")
     print(f"CONTRASTS {len(pairs)}")
     if args.dry_run:
+        for source, contrast in pairs:
+            dataio.PathwayTables(source, contrast, root=input_dir)
         print("DRY RUN: inputs look complete; no figures written.")
         return 0
 
     all_rows = []
+    comparisons = []
     side_rows = []
     written = []
     preview.mkdir(parents=True, exist_ok=True)
     notes.mkdir(parents=True, exist_ok=True)
-    preview_contrast = None
-    for source, contrast in pairs:
-        if source == "eggnog5":
-            preview_contrast = contrast
-            if contrast in dataio.DEFAULT_CONTRASTS:
-                # Prefer the historical mid time-point name when present, else the first eggNOG5 contrast.
-                if contrast == "LL_2_vs_NL_2":
-                    preview_contrast = contrast
-                    break
-    if preview_contrast is None and pairs:
-        preview_contrast = pairs[0][1]
-    preview_source = "eggnog5" if any(s == "eggnog5" and c == preview_contrast for s, c in pairs) else (pairs[0][0] if pairs else "eggnog5")
+    preview_source, preview_contrast = pairs[0]
 
     for source, contrast in pairs:
         table = dataio.PathwayTables(source, contrast, root=input_dir)
+        comparisons.append({"source": source, "contrast_id": contrast, **table.metadata})
         for ko, (title, drawer) in DRAWERS.items():
             out_base = output_dir / source / contrast / ko
             png, st, extra = drawer(table, out_base)
@@ -220,12 +212,15 @@ def main(argv=None):
                 shutil.copy2(png, dest)
                 print(f"PREVIEW {dest}")
 
+    write_tsv(notes / "comparisons.tsv", comparisons)
     write_tsv(notes / "enzyme_aggregation.tsv", all_rows)
     gray = [r for r in all_rows if str(r["gray"]).lower() == "true"]
     mixed = [r for r in all_rows if str(r["mixed_sig"]).lower() == "true"]
-    write_tsv(notes / "gray_dashed_enzymes.tsv", gray)
-    write_tsv(notes / "mixed_direction_enzymes.tsv", mixed)
-    write_tsv(notes / "flavonoid_side_enzymes_not_drawn.tsv", side_rows)
+    # Preserve the schema when a filtered table becomes empty on a later run.
+    fields = list(all_rows[0])
+    write_tsv(notes / "gray_dashed_enzymes.tsv", gray, fields)
+    write_tsv(notes / "mixed_direction_enzymes.tsv", mixed, fields)
+    write_tsv(notes / "flavonoid_side_enzymes_not_drawn.tsv", side_rows, fields)
 
     src_uncert = HERE / "uncertainties.md"
     if src_uncert.is_file():

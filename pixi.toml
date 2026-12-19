@@ -63,6 +63,8 @@ c-compiler = "*"
 # r：DESeq2 / edgeR / clusterProfiler / WGCNA / 绘图
 # ---------------------------------------------------------------------------
 [feature.r.dependencies]
+r-wgcna = "==1.74"
+bioconductor-gsva = "==2.4.9"
 perl = "*"
 r-base = "4.5.*"
 bioconductor-deseq2 = "==1.50.2"
@@ -87,8 +89,6 @@ r-png = "==0.1_9"
 r-systemfonts = "==1.3.2"
 # lfcShrink（differential_expression.lfc_shrink: true）使用 ashr；contrast 型比较只能用 ashr。
 r-ashr = "==2.2_63"
-# WGCNA 1.73 的 Conda 包只兼容旧 Bioconductor；install_envs.sh 从固定的 CRAN 源码安装。
-# 下面提供源码编译工具和运行依赖，保留上面已有的 R/Bioconductor 固定版本。
 c-compiler = "==2.0.0"
 cxx-compiler = "==2.0.0"
 make = "==4.4.1"

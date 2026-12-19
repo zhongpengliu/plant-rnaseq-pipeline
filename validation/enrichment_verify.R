@@ -96,14 +96,14 @@ run <- function(label, overrides = character(), success = TRUE) {
   out
 }
 out <- run("main results")
-eligible <- ids[is.finite(de$padj)]
+eligible <- ids[is.finite(de$padj) & is.finite(de$log2FoldChange)]
 selected <- which(is.finite(de$padj) & is.finite(de$log2FoldChange) &
   de$padj < .05 & abs(de$log2FoldChange) >= 1)
 expected <- list(all = selected, up = selected[de$log2FoldChange[selected] > 0],
   down = selected[de$log2FoldChange[selected] < 0])
 stopifnot(identical(read_tsv(file.path(out, "background.DE.tsv"))$gene_id, eligible),
   !ids[21] %in% ids[selected], !ids[22] %in% ids[selected], all(ids[23:24] %in% ids[selected]))
-cat("PASS 01: local synthetic OrgDB, finite padj universe, strict padj and inclusive absFC boundary.\n")
+cat("PASS 01: local synthetic OrgDB, finite padj and LFC universe, strict padj and inclusive absFC boundary.\n")
 
 # 02 官方 enrichGO/enricher 与手工超几何参考均逐行核对；BH 只覆盖官方命中 term。
 canonical_kegg <- unique(data.frame(Pathway = sub("^(ko|map)?([0-9]{5})$", "ko\\2", kegg$Pathway), GID = kegg$GID))
@@ -112,7 +112,9 @@ names_kegg <- dictionary$Pathway_Name[match(pathways, dictionary$Pathway)]
 names_kegg[is.na(names_kegg)] <- pathways[is.na(names_kegg)]
 names_kegg <- data.frame(Pathway = pathways, Description = names_kegg)
 summary <- read_tsv(file.path(out, "summary.tsv"))
-stopifnot(nrow(summary) == 12L)
+stopifnot(nrow(summary) == 12L, all(as.integer(summary$matched_orgdb_genes) == length(eligible)),
+          all(as.integer(summary$unmatched_ids) == 0L),
+          all(as.integer(summary$without_annotation) == length(eligible) - as.integer(summary$background_genes)))
 for (mode in names(expected)) {
   saved_genes <- read_tsv(file.path(out, mode, "genes.tsv"))
   stopifnot(identical(saved_genes$gene_id, ids[expected[[mode]]]))
@@ -180,13 +182,13 @@ for (analysis in c("GO_BP", "GO_CC", "GO_MF", "KEGG")) {
   found_boundary <- found_boundary || any(as.numeric(x$p.adjust) == 1)
 }
 stopifnot(found_boundary)
-# 此通路 raw p 与 q 均小于 .15，但 BH 大于 .15，不能误入显著表。
-bh_only <- run("BH only significance", c("--p-adjust-cutoff" = ".15"))
+# 此通路 raw p 与 q 均小于 .10，但 BH 大于 .10，不能误入显著表。
+bh_only <- run("BH only significance", c("--p-adjust-cutoff" = ".10"))
 bh_all <- read_tsv(file.path(bh_only, "all", "KEGG", "all.tsv"))
 bh_sig <- read_tsv(file.path(bh_only, "all", "KEGG", "significant.tsv"))
 contrast <- bh_all[bh_all$ID == "ko00020", ]
-stopifnot(as.numeric(contrast$pvalue) < .15, as.numeric(contrast$qvalue) < .15,
-  as.numeric(contrast$p.adjust) > .15, !"ko00020" %in% bh_sig$ID)
+stopifnot(as.numeric(contrast$pvalue) < .10, as.numeric(contrast$qvalue) < .10,
+  as.numeric(contrast$p.adjust) > .10, !"ko00020" %in% bh_sig$ID)
 # 只剩一个 KEGG term 时 qvalue 无法估计；BH 仍须决定显著性。
 one_term <- run("single term qvalue NA", c("--min-gs-size" = "12", "--max-gs-size" = "12"))
 one_all <- read_tsv(file.path(one_term, "all", "KEGG", "all.tsv"))
@@ -223,6 +225,9 @@ check_empty(run("unannotated eligible genes", c("--de-results" = unannotated_fil
 cat("PASS 04: empty foreground, no eligible term, GO-free OrgDB, empty KEGG, unannotated eligible genes.\n")
 
 # 05 文件损坏或输入格式错误应在本次分析中失败，不伪装成空结果。
+mismatch <- file.path(work, "incompatible DE.tsv")
+write_tsv(data.frame(gene_id = "unknown", padj = .001, log2FoldChange = 2), mismatch)
+invisible(run("incompatible IDs", c("--de-results" = mismatch), FALSE))
 bad <- file.path(work, "malformed DE.tsv")
 write_tsv(data.frame(gene_id = "G001", padj = "bad", log2FoldChange = 2), bad)
 invisible(run("malformed input", c("--de-results" = bad), FALSE))

@@ -7,7 +7,7 @@ if (!is.null(opt$lib)) .libPaths(c(opt$lib, .libPaths()))
 self <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 if (!file.exists(self)) self <- gsub("~+~", " ", self, fixed = TRUE)
 root <- dirname(dirname(normalizePath(self)))
-work <- if (is.null(opt$work)) "/private/tmp/enrichment-plot-check" else opt$work
+work <- if (is.null(opt$work)) tempfile("enrichment-plot-check") else opt$work
 dir.create(work, recursive = TRUE, showWarnings = FALSE)
 work <- normalizePath(work)
 started <- proc.time()[["elapsed"]]
@@ -16,6 +16,8 @@ dir.create(code, showWarnings = FALSE)
 stopifnot(all(file.copy(file.path(root, "scripts", c("plot_enrichment.R", "plot_style.R")),
                        code, overwrite = TRUE)))
 # RStudio source(手动脚本)会形成嵌套source，必须定位到最内层绘图脚本。
+dir.create(file.path(code, "lib"), showWarnings = FALSE)
+stopifnot(file.copy(file.path(root, "scripts/lib/common.R"), file.path(code, "lib"), overwrite = TRUE))
 nested <- file.path(work, "nested source loader.R")
 writeLines(paste0("source(", deparse(file.path(code, "plot_enrichment.R")), ", local = TRUE)"), nested)
 nested_env <- new.env(parent = globalenv())
@@ -23,9 +25,9 @@ source(nested, local = nested_env)
 stopifnot(exists("plot_enrichment", envir = nested_env, inherits = FALSE))
 source(file.path(code, "plot_enrichment.R"))
 config <- file.path(work, "plot configuration.yaml")
-writeLines(c("plotting:", "  font_family: Times New Roman", "  font_size: 9", "  dpi: 600"), config)
+writeLines(c("plotting:", "  font_family: DejaVu Sans", "  font_size: 9", "  dpi: 600"), config)
 style <- read_plot_settings(config)
-stopifnot(style$font_family == "Times New Roman", style$font_size == 9, style$dpi == 600)
+stopifnot(style$font_family == "DejaVu Sans", style$font_size == 9, style$dpi == 600)
 fixture <- data.frame(ID = sprintf("TEST:%03d", 1:27),
   Description = paste("Simulated enrichment term", 1:27), GeneRatio = paste0(1:27, "/2000"),
   BgRatio = "100/10000", pvalue = c(0, 1e-300, rep(.0005, 3), seq(.001, .022, length.out = 22)),
@@ -68,7 +70,7 @@ for (run in c("default20", "top3")) {
     stopifnot(abs(size[1] - 180 / 25.4 * 72) < 1, size[2] >= 120 / 25.4 * 72 - 1)
     svg <- paste(readLines(paste0(base, ".svg"), warn = FALSE), collapse = "\n")
     stopifnot(grepl("<svg", svg, fixed = TRUE), grepl("</svg>", svg, fixed = TRUE),
-              grepl("Times New Roman", svg, fixed = TRUE), grepl("font-size: 9.00px", svg, fixed = TRUE))
+              grepl("DejaVu Sans", svg, fixed = TRUE), grepl("font-size: 9.00px", svg, fixed = TRUE))
     if (!populated[i]) stopifnot(grepl("No significant enrichment terms", svg, fixed = TRUE))
     connection <- file(paste0(base, ".png"), "rb")
     signature <- readBin(connection, "raw", n = 8L)
@@ -104,5 +106,5 @@ for (run in c("default20", "top3")) {
     probe$data$Description[3] == probe$data$Description[4])
   cat("PASS:", run, "- all 12 collections, six populated/six empty; 72 valid plots; TSV hashes unchanged.\n")
 }
-cat(sprintf("PASS: Times New Roman 9 pt, 180 mm / 600 dpi; default20/top3 ranking, ratios, zero adjusted P, duplicate/long/missing names. Runtime %.1f seconds.\n", proc.time()[["elapsed"]] - started))
+cat(sprintf("PASS: DejaVu Sans 9 pt, 180 mm / 600 dpi; default20/top3 ranking, ratios, zero adjusted P, duplicate/long/missing names. Runtime %.1f seconds.\n", proc.time()[["elapsed"]] - started))
 cat("ARTIFACTS (SIMULATED DATA):", work, "\n")

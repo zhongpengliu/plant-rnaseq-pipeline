@@ -1,72 +1,31 @@
-# bookstyle 科学计算验收
+# v25 定量与差异表达回归
 
-日期：2026-10-12。以下只使用合成小数据，不代表服务器完整测序数据分析。
-
-## 真实质控与清洗
-
-`qc_cli_verify.py` 使用真实 fastp 1.3.7、FastQC 0.12.1、MultiQC 1.35，全部通过。
-
-- 固定双端接头自动检测，过滤阈值 Q15、不合格比例 40%、N 5、长度 15；不开启额外滑窗剪切。
-- 12 对合成输入覆盖重叠去接头、质量/比例/N/长度边界、仅一端失败。得到预期六对配对一致的序列；另验证指定 R1/R2 接头在没有插入片段重叠时去除接头。
-- 原始任意文件名经软链接统一报告名，raw/clean 共四份 HTML、四份 ZIP；fastp HTML/JSON 保留。
-- MultiQC 真实生成 HTML 和数据，包含 FastQC、fastp JSON、标准 HISAT2 文本及真实 featureCounts summary。HISAT2 文本由官方 Bowtie2 模块解析；本测试的该文本是合成报告，不能算一次真实比对。
+在仓库根目录执行。先安装锁定的 `workflow`、`tools` 和 `r` 环境，确保 PATH 中有 pixi 或已设置 `PIXI_BIN`。每项检查在临时目录生成合成输入。
 
 ```bash
-/private/tmp/rnaseq-bookstyle-cli-checkenv/bin/python \
-  rnaseq_bookstyle/validation/qc_cli_verify.py \
-  --fastp /private/tmp/rnaseq-fastp137-check/bin/fastp \
-  --fastqc /private/tmp/rnaseq-bookstyle-fastqc/FastQC/fastqc \
-  --multiqc /private/tmp/rnaseq-bookstyle-cli-checkenv/bin/multiqc \
-  --workdir /private/tmp/rnaseq-bookstyle-fastp-qc-work
+PATH="$PWD/.pixi/envs/tools/bin:$PATH" bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/quant_de_fc_regression.R
+bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/expression_bookstyle.R
+bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/quant_de_verify.R
+bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/quant_de_regression.R
+.pixi/envs/workflow/bin/python validation/v25_core.py
 ```
 
-证据：[qc-cli.log](evidence/qc-cli.log)。fastp 为本机 Darwin arm64 包；Java 为 21.0.9，Python 测试环境为 3.14。固定运行 YAML 的 Linux Python 3.12 只完成环境求解，不能混称服务器安装验收。
+## 从计数到模型
 
-## 真实命令行计数与索引
+- `quant_de_fc_regression.R` 以真实 featureCounts 和 samtools 核对双端片段计数、exon 合并长度、链方向、MAPQ、主比对和多重比对处理。长染色体用例要求 BAI 报范围错误、CSI 成功。
+- `expression_bookstyle.R` 核对按 BAM 文件名重排、手算 TPM/CPM/FPKM、零文库、edgeR TMM 系数和旧 Perl 缩放。两条 TMM 分支都不作为 DESeq2 输入。
+- `quant_de_verify.R` 验证预过滤边界、带批次的 9 样本模型、非整数计数拒绝和 PCA 输出。测试会主动触发一次 VST 失败，检查说明图和空坐标表。若缺少 R 包，部分检查会打印 `[SKIP]`，需要单独核实。
+- `v25_core.py` 用合成双端 FASTQ 和参考序列运行 `--core-only`，检查定量、方向、主比较校正和重跑行为。该入口不验证 eggNOG 注释。
 
-`quant_de_fc_regression.R` 使用真实 featureCounts 2.1.1 和本机 samtools 1.24，通过：一次输入两个 BAM，每样本六个片段；exon 合并长度；1/8 线程一致性；MAPQ 10/0；主/次比对与 NH=2 开关；链方向 0/1/2；显式 `--countReadPairs` 计片段，不带该参数时计数为两倍 reads。
+## 独立统计对照
 
-另验证短染色体 BAI/CSI 均成功；参考长度 621382090 bp、片段落在 536953835 bp 附近时，BAI 原生报范围错误而 CSI 成功。
+`quant_de_regression.R` 独立构建 DESeq2 参考对象，比较计数、size factors、离散度、标准化计数、各比较的统计量和合并表，也检查 PCA 坐标和 PDF。v25 验证包含 4 个模型、77 个方向。
 
-```bash
-Rscript rnaseq_bookstyle/validation/quant_de_fc_regression.R \
-  --feature-counts /private/tmp/featurecounts211_check/featureCounts
-```
+| 样本数 | 设计 | 比较数 | 额外检查 |
+| ---: | --- | ---: | --- |
+| 27 | `~ condition` | 72 | 9 组的 36 对正反比较，log2FC 互为相反数，pvalue 和 padj 一致 |
+| 12 | `~ batch + condition` | 2 | 两个主比较的有限原始 p 值合并做 BH |
+| 12 | `~ batch + age + condition` | 2 | 连续变量、单个主比较与探索性比较、ashr 收缩列 |
+| 8 | `~ subject + condition` | 1 | 同一受试者的配对设计 |
 
-证据：`validation/evidence/featurecounts.log`。这是命令行 Subread 计数，不再使用 Rsubread。
-
-## 普通表达量、旧缩放、过滤后的 TMM
-
-`expression_bookstyle.R` 对真实新脚本核对基因 `001`、特殊字符、样本重排、全零基因、全零文库和错误输入；手算 TPM、CPM、FPKM 及单样本表，并用未修改的原 Perl 辅助脚本核对旧 TMM.TPM/TMM.CPM 及因子。它还验证 TMM 分支固定过滤的严格 20/21 边界、任意零计数排除，以及 27 样本全 1 保留。
-
-`quant_de_verify.R` 核对真实输入适配、绘图失败的有效空输出、原始 counts 过滤后的 edgeR TMM、九样本带 batch 的 DESeq2，以及原生拒绝非整数 counts。
-
-`quant_de_regression.R` 以独立计算核对新 TMM：按书中过滤（规则见 README「表达量与差异分析」）建立 edgeR DGEList、calcNormFactors 和 cpm。三个模型的九份 TMM TSV 与独立参考的最大数值差为零，容差 `1e-12`。不再将过滤后 TMM 对照未过滤的旧模板并宣称不变。
-
-证据：`validation/evidence/expression-check.log`、`validation/evidence/quant-de-verify.log`、`validation/evidence/quant-de-regression.log`。
-
-## 全样本 DESeq2 与全部方向
-
-真实 DESeq2 1.50.2 / edgeR 4.8.2 / R 4.5.1，独立临时 R 库。共三个完整模型：
-
-- 27 样本、九组、`~ condition`，全部 72 个双向比较。
-- 12 样本、`~ batch + condition`，两个比较。
-- 八样本、`~ subject + condition`，一个比较。
-
-合计 75 个比较的统计值、模型 counts、size factors、dispersions、标准化 counts、汇总表和输出列顺序，均与独立直接 DESeq2 计算一致，容差 `1e-12`。全部 36 对正反比较的 log2FC 取反，pvalue/padj 相同；PCA/距离 PDF 和坐标文件有效。每个模型都只拟合一次，再显式提取比较。
-
-```bash
-Rscript rnaseq_bookstyle/validation/quant_de_verify.R \
-  --lib /private/tmp/rnaseq-singlefile-r-lib
-Rscript rnaseq_bookstyle/validation/quant_de_regression.R \
-  --lib /private/tmp/rnaseq-singlefile-r-lib \
-  --workdir /private/tmp/rnaseq-bookstyle-full-comparisons-work
-```
-
-## 调度层：真实 Snakemake，明确的测试替身
-
-`orchestration_smoke.py` 五项通过，无跳过：27 样本/72 比较、raw→trim→clean QC 依赖、一次 featureCounts、MultiQC、fastp/计数/DE参数变更自动重跑、报告保留、CSI/BAI、RF 单核、eggNOG 7 DIAMOND/MMseqs 参数和本地数据库复制、资源覆盖、续跑和三个局部模式；从其他工作目录启动，项目和环境路径带空格。
-
-四项中的科学可执行程序是 `mock_workflow_tools.py` 的明确替身，只证明调度、文件和 CLI 接口。单独一项使用真实 `expression_matrices.R`、原 Perl、edgeR 执行完整表达规则，核对 30 基因/27 样本的手工表达量与缩放值；不能将这些替身视为真实比对或大型数据库注释。
-
-证据：`validation/evidence/orchestration.log`。正式运行代码不依赖旧模板；制作时的部分回归测试会读取旧实现作对照。
+脚本用 `all.equal` 的 `1e-12` 容差核对统计结果，并单独对照 12 份 edgeR TMM 表。DESeq2 的预过滤保留原始计数总和大于 20 的基因，包括仅在一组表达的基因。TMM 还要求每个样本都大于零，两者保留的基因集合可以不同。合成结果不能替代真实样本质控或验证实验设计是否合适。

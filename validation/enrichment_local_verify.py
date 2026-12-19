@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""真实 run.sh/Snakemake/R 局部验收；仅 micromamba 环境启动使用 exec shim。
+"""真实 run.sh/Snakemake/R 局部验收；Pixi 激活已安装环境并记录 R 调用。
 
 先执行 enrichment_verify.R 生成 SQLite/DE/KEGG 数据，再运行：
-python validation/enrichment_local_verify.py --fixture '/private/tmp/enrichment scientific with spaces'
+python validation/enrichment_local_verify.py --fixture '/path/to/enrichment-fixture'
 Python 环境必须已有 Snakemake/PyYAML，Rscript 必须已有真实分析和绘图依赖。
 本验收明确使用 PNG 72 dpi 以减少重绘时间；不替代独立 600 dpi 绘图验收。
 """
@@ -10,7 +10,7 @@ import argparse
 from collections import Counter
 import csv
 import hashlib
-import os
+import json
 from pathlib import Path
 import shutil
 import struct
@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 import yaml
+from pixi_fixture import copy_source, real_r_env
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +45,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--work", type=Path)
-    parser.add_argument("--rscript", default="/usr/local/bin/Rscript")
     args = parser.parse_args()
     fixture = args.fixture.resolve()
     require((fixture / "DE contrast.tsv").is_file(), "先运行 enrichment_verify.R 生成 --fixture。")
@@ -52,37 +52,15 @@ def main():
     require(len(sqlite) == 1, "fixture/R Library 必须恰有一个 SQLite。")
     base = args.work.resolve() if args.work else Path(tempfile.mkdtemp(prefix="enrichment real local "))
     base.mkdir(parents=True, exist_ok=True)
-    template, project, launcher_bin = (base / name for name in ("template with spaces", "project with spaces", "shim bin"))
+    template, project = base / "template with spaces", base / "project with spaces"
     require(not template.exists() and not project.exists(), "--work 请选择新的目录；保留旧目录作为验收证据。")
-    shutil.copytree(ROOT, template, ignore=shutil.ignore_patterns(
-        "validation", ".envs", ".snakemake", "__pycache__", ".DS_Store"))
+    copy_source(template)
     project.mkdir()
-    launcher_bin.mkdir()
-    calls = base / "actual_commands.tsv"
-    launcher = launcher_bin / "micromamba"
-    launcher.write_text("#!" + sys.executable + "\n" + '''import os, sys
-from pathlib import Path
-args = sys.argv[1:]
-assert args[:2] == ["run", "-p"], args
-command = args[3:]
-kind = command[0]
-name = Path(command[1]).name if kind == "Rscript" else kind
-with open(os.environ["ENRICHMENT_REAL_CALL_LOG"], "a") as handle:
-    handle.write(kind + "\\t" + name + "\\n")
-if kind == "python": command[0] = sys.executable
-elif kind == "Rscript": command[0] = os.environ["ENRICHMENT_REAL_RSCRIPT"]
-else: raise SystemExit("Unexpected raw analysis command: " + repr(command))
-os.execv(command[0], command)
-''', encoding="utf-8")
-    launcher.chmod(0o755)
+    env = real_r_env(base)
+    calls = Path(env["R_CALL_LOG"])
     snakemake = Path(sys.executable).parent / "snakemake"
     require(snakemake.is_file(), "请使用安装 Snakemake/PyYAML 的 Python。")
-    (launcher_bin / "snakemake").symlink_to(snakemake)
-    env = dict(os.environ, PATH=str(launcher_bin) + os.pathsep + str(snakemake.parent) + os.pathsep + os.environ["PATH"],
-               ENRICHMENT_REAL_CALL_LOG=str(calls), ENRICHMENT_REAL_RSCRIPT=str(Path(args.rscript).resolve()),
-               XDG_CACHE_HOME=os.environ.get("XDG_CACHE_HOME", str(base / "cache")),
-               OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
-    versions = subprocess.run([args.rscript, "--vanilla", "-e",
+    versions = subprocess.run([ROOT / ".pixi/envs/r/bin/Rscript", "--vanilla", "-e",
         'cat(R.version.string,"\\nclusterProfiler ",as.character(packageVersion("clusterProfiler")),"\\n",sep="")'],
         check=True, text=True, capture_output=True, env=env).stdout.strip()
     version_sm = subprocess.run([str(snakemake), "--version"], check=True, text=True, capture_output=True, env=env).stdout.strip()
@@ -121,15 +99,15 @@ os.execv(command[0], command)
     def run(label, success=True):
         cfg.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         before = calls.read_text().splitlines() if calls.exists() else []
-        cmd = ["bash", str(template / "run.sh"), "--config", str(cfg), "--env-root",
-               str(base / "environment prefixes"), "--enrichment-only"]
+        cmd = ["bash", str(template / "run.sh"), "--config", str(cfg), "--enrichment-only"]
         log = base / f"{label}.log"
         with log.open("w") as handle:
             result = subprocess.run(cmd, cwd=project, env=env, stdout=handle, stderr=subprocess.STDOUT)
         require((result.returncode == 0) == success, f"{label}: unexpected exit {result.returncode}; see {log}\n{log.read_text()[-5000:]}")
         new_calls = calls.read_text().splitlines()[len(before):]
-        names = [row.split("\t")[1] for row in new_calls if row.startswith("Rscript\t")]
-        require(all(row.split("\t")[0] in ("python", "Rscript") for row in new_calls), "局部入口启动了原始分析命令。")
+        names = [Path(json.loads(row)[0]).name for row in new_calls]
+        require(not (project / "results/aligned").exists() and not (project / "results/clean").exists(),
+                "局部入口启动了原始分析命令。")
         return Counter(names), log.read_text()
 
     input_hashes = hashes([de, *annotations])

@@ -2,8 +2,8 @@
 # 制作时独立验证：不属于正式分析规则，不安装软件。
 # Rscript expression_bookstyle.R --lib /path/to/R/library [--work /path/to/output]
 args <- commandArgs(trailingOnly = TRUE)
-opt <- as.list(setNames(args[seq(2L, length(args), 2L)],
-                       sub("^--", "", args[seq(1L, length(args), 2L)])))
+opt <- if (length(args)) as.list(setNames(args[seq(2L, length(args), 2L)],
+                       sub("^--", "", args[seq(1L, length(args), 2L)]))) else list()
 if (!is.null(opt$lib)) .libPaths(c(opt$lib, .libPaths()))
 library(edgeR)
 self <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])

@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import sys
+import subprocess
 from pathlib import Path
 
 PROJECT = Path(config["_config_path"]).resolve().parent
@@ -54,13 +55,24 @@ config["resources"]["tmp_dir"] = project_path(config["resources"]["tmp_dir"])
 
 def read_table(path):
     with open(path, encoding="utf-8-sig", newline="") as handle:
-        return list(csv.DictReader(handle, delimiter="\t"))
+        reader = csv.DictReader(handle, delimiter="\t")
+        header = reader.fieldnames or []
+        if not header or len(set(header)) != len(header) or not all(header):
+            config_error(f"{path} 的表头为空或有重复列。")
+        rows = list(reader)
+        if any(None in row or None in row.values() for row in rows):
+            config_error(f"{path} 数据列数与表头不一致。")
+        return rows
 
 SAMPLE_ROWS = read_table(config["samples"])
 CONTRAST_ROWS = read_table(config["contrasts"])
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 from sample_reads import validate_sample_reads
 validate_sample_reads(SAMPLE_ROWS, project_path)
+for label, rows in (("sample_id", SAMPLE_ROWS), ("contrast_id", CONTRAST_ROWS)):
+    ids = [row.get(label, "") for row in rows]
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", item) for item in ids):
+        config_error(f"{label} 必须是唯一且安全的文件名。")
 READS = {row["sample_id"]: row for row in SAMPLE_ROWS}
 SAMPLES = list(READS)
 
@@ -305,14 +317,25 @@ if config.get("pathway_visualization", {}).get("enabled", False) or MODE == "pat
 # 老项目没有 wgcna 段时继续原流程；启用后按项目目录解析性状文件。
 if config.get("wgcna", {}).get("enabled", False):
     config["wgcna"]["traits"] = project_path(config["wgcna"]["traits"])
-    # 老项目缺少新字段时保留原来的扫描类型及 unsigned TOM。
-    config["wgcna"].setdefault("soft_threshold_network_type", config["wgcna"]["network_type"])
-    config["wgcna"].setdefault("tom_type", "unsigned")
-    # v22：导出后是否绘制同心环图。缺省为 true，不改变导出参数；旧配置未写该键时同样启用作图。
+    wc_settings = config["wgcna"]
+    network_type = wc_settings.setdefault("network_type", "signed")
+    scan_type = wc_settings.setdefault("soft_threshold_network_type", network_type)
+    wc_settings.setdefault("tom_type", "unsigned" if network_type == "unsigned" else "signed")
+    if not isinstance(wc_settings.setdefault("assess_stability", False), bool):
+        config_error("wgcna.assess_stability 必须是布尔值。")
+    if MODE in ("all", "wgcna") and wc_settings.get("power") is None and scan_type != network_type:
+        config_error("自动选幂要求 soft_threshold_network_type 与 network_type 相同。请统一类型或手动指定 power。")
     config["wgcna"].setdefault("cytoscape", {})
-    config["wgcna"]["cytoscape"].setdefault("plot_networks", True)
+    cyto_settings = wc_settings["cytoscape"]
+    cyto_modules = cyto_settings.setdefault("modules", [])
+    if (not isinstance(cyto_modules, list) or
+            any(not isinstance(m, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]*", m) or m == "grey"
+                for m in cyto_modules) or len(set(cyto_modules)) != len(cyto_modules)):
+        config_error("wgcna.cytoscape.modules 应为不重复的非灰模块名列表。")
+    if not isinstance(cyto_settings.setdefault("plot_networks", True), bool):
+        config_error("wgcna.cytoscape.plot_networks 必须为布尔值。")
 
-# v23：GSEA/GSVA 默认关闭，避免已有项目用新模板跑全流程时自动重跑或改写。
+# GSEA/GSVA 默认关闭。
 # 仅在 --gsea-gsva-only 或显式 enabled: true 时加入目标；不改变差异、WGCNA 或 ORA 参数。
 config.setdefault("gsea_gsva", {})
 config["gsea_gsva"].setdefault("enabled", False)
@@ -322,6 +345,16 @@ config["gsea_gsva"].setdefault("collections", ["GO_BP", "GO_CC", "GO_MF", "KEGG"
 config["gsea_gsva"].setdefault("ranking_metric", "stat")
 config["gsea_gsva"].setdefault("min_size", 10)
 config["gsea_gsva"].setdefault("max_size", 500)
+
+# Validate the actual R design before scheduling the first expensive job, including dry-runs.
+if MODE in ("all", "core"):
+    design_check = subprocess.run([
+        "bash", str(ROOT / "scripts/pixi_run.sh"), PIXI_BIN, PIXI_MANIFEST, "r",
+        "Rscript", str(ROOT / "scripts/check_design.R"),
+        "--samples", config["samples"], "--contrasts", config["contrasts"],
+        "--config", config["_config_path"]])
+    if design_check.returncode:
+        config_error("实验设计预检未通过，请检查上面的详细错误。")
 
 def final_targets(_):
     if MODE == "intersection-enrichment":
@@ -366,16 +399,18 @@ def final_targets(_):
                        for name in ("annotations", "seed_orthologs", "orthologs")]
     if MODE == "venn":
         return VENN_OUTPUTS
-    if MODE != "all":
+    if MODE not in ("all", "core"):
         return annotation
-    gsea_targets = list(rules.gsea_gsva.output) if config.get("gsea_gsva", {}).get("enabled", False) else []
-    return (list(rules.prepare_reference.output) + list(rules.multiqc_report.output)
+    gsea_targets = list(rules.gsea_gsva.output) if MODE == "all" and config.get("gsea_gsva", {}).get("enabled", False) else []
+    core = (list(rules.prepare_reference.output) + list(rules.multiqc_report.output)
             + list(rules.expression_matrices.output) + list(rules.legacy_expression_scaling.output)
             + list(rules.expression_normalization.output)
             + list(rules.differential_expression.output) + list(rules.plot_deseq2.output)
-            + annotation + VENN_OUTPUTS + wgcna_targets + ENRICHMENT_OUTPUTS + PATHWAY_OUTPUTS + gsea_targets
             + expand("results/qc/{phase}/{sample}_{mate}.{phase}_fastqc.{ext}",
                      phase=["raw", "clean"], sample=SAMPLES, mate=[1, 2], ext=["html", "zip"])
             + expand("results/qc/fastp/{sample}.fastp.{ext}", sample=SAMPLES, ext=["html", "json"])
             + expand("results/aligned/{sample}.bam", sample=SAMPLES)
             + expand("results/aligned/{sample}.bam." + config["bam_index_format"], sample=SAMPLES))
+    if MODE == "core":
+        return core
+    return core + annotation + VENN_OUTPUTS + wgcna_targets + ENRICHMENT_OUTPUTS + PATHWAY_OUTPUTS + gsea_targets

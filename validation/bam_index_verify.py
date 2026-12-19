@@ -1,9 +1,10 @@
-"""Development only: real samtools + Snakemake; replaces only micromamba launch.
+"""Development only: real samtools + Snakemake using the installed Pixi environments.
 
 Run with a Python containing snakemake and PyYAML, and samtools on PATH.
 Uses tiny coordinate-sorted BAMs, including a position beyond BAI's range.
 """
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,14 +22,13 @@ with tempfile.TemporaryDirectory(prefix="real BAM index with spaces ") as folder
     work = Path(folder)
     project = work / "project"
     project.mkdir()
-    launcher = work / "micromamba"
-    launcher.write_text('#!/bin/bash\nset -euo pipefail\nshift 3\nexec "$@"\n')
-    launcher.chmod(0o755)
+    launcher = os.environ.get("PIXI_BIN") or shutil.which("pixi") or Path.home()/".pixi/bin/pixi"
     config = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
     config["library_type"] = "unstranded"
     config["resources"]["align_threads"] = 2
     (project / "samples.tsv").write_text(
-        "sample_id\tread1\tread2\tcondition\nshort\tunused_1\tunused_2\tA\nlong\tunused_3\tunused_4\tB\n")
+        "sample_id\tread1\tread2\tcondition\nshort\tunused_1\tunused_2\tA\nlong\tunused_3\tunused_4\tB\n"
+        "short2\tunused_5\tunused_6\tA\nlong2\tunused_7\tunused_8\tB\n")
     (project / "contrasts.tsv").write_text("contrast_id\tfactor\tnumerator\tdenominator\nA_vs_B\tcondition\tA\tB\n")
     aligned = project / "results/aligned"
     aligned.mkdir(parents=True)
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="real BAM index with spaces ") as folder
                    "--configfile", str(cfg), "--directory", str(project), "--cores", "2",
                    "--resources", "mem_mb=65536", "--rerun-incomplete", "--printshellcmds",
                    "--show-failed-logs", "--config", f"_config_path={cfg}",
-                   f"env_root={work / 'unused environment'}", f"_micromamba={launcher}",
+                   f"_pixi_manifest={ROOT / 'pixi.toml'}", f"_pixi={launcher}",
                    "--allowed-rules", "bam_index", "--", f"results/aligned/{sample}.bam.{fmt}"]
         result = subprocess.run(command, cwd=work, text=True, capture_output=True)
         output = result.stdout + result.stderr

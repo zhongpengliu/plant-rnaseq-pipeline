@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 parser = argparse.ArgumentParser()
-for tool in ("fastp", "fastqc", "multiqc"):
+for tool in ("fastp", "fastqc", "multiqc", "featureCounts"):
     parser.add_argument("--" + tool, default=shutil.which(tool), required=not shutil.which(tool))
 parser.add_argument("--workdir", type=Path, required=True)
 opt = parser.parse_args()
@@ -117,11 +117,16 @@ print("[PASS] Real FastQC: arbitrary source filenames, raw/clean soft-link namin
 # 标准 HISAT2 文本用于验证 MultiQC 官方解析；此段文本不是一次真实比对。
 hisat = work / "sample.hisat2.log"
 hisat.write_text("4 reads; of these:\n  4 (100.00%) were paired; of these:\n    0 (0.00%) aligned concordantly 0 times\n    4 (100.00%) aligned concordantly exactly 1 time\n    0 (0.00%) aligned concordantly >1 times\n100.00% overall alignment rate\n")
-# 已有真实 featureCounts 2.1.1 小例结果；复制原始 summary，不伪造计数。
-fc_source = Path("/private/tmp/featurecounts211_check/book_primary_only.txt.summary")
-assert fc_source.exists(), "Run the real featureCounts CLI fixture first."
+# Generate the featureCounts report using a synthetic, uniquely mapped SAM record.
+sam = work / "sample.sam"
+sam.write_text("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:chr1\tLN:100\n"
+               "r1\t0\tchr1\t1\t60\t10M\t*\t0\t0\tACGTACGTAC\tIIIIIIIIII\n")
+gtf = work / "genes.gtf"
+gtf.write_text('chr1\ttest\texon\t1\t100\t.\t+\t.\tgene_id "g1"; transcript_id "tx1";\n')
+run([opt.featureCounts, "-a", str(gtf), "-o", str(work / "featureCounts.txt"), str(sam)],
+    work / "featureCounts.log")
 fc = work / "featureCounts.txt.summary"
-shutil.copyfile(fc_source, fc)
+assert "Assigned\t1" in fc.read_text().splitlines()
 output = work / "multiqc"
 run([opt.multiqc, "--force", "--no-ansi", "--outdir", str(output), 
      *map(str, reports), str(report_json), str(hisat), str(fc)], work / "multiqc.log")

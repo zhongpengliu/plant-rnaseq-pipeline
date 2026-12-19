@@ -43,8 +43,7 @@ class Enrichment(unittest.TestCase):
         self.assertEqual(len(self.calls_of(calls, 'Rscript', 'run_enrichment.R')), compute)
         self.assertEqual(len(self.calls_of(calls, 'Rscript', 'plot_enrichment.R')), plot)
         for call in calls:
-            self.assertTrue(call['tool'] == 'micromamba' or
-                (call['tool'] == 'Rscript' and Path(call['args'][0]).name in
+            self.assertTrue((call['tool'] == 'Rscript' and Path(call['args'][0]).name in
                  ('run_enrichment.R', 'plot_enrichment.R')), call)
 
     def test_local_mode_and_scoped_reruns(self):

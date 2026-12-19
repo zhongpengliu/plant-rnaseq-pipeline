@@ -11,14 +11,23 @@ script_file <- if (sys.nframe() > 0L && !is.null(sys.frame(1L)$ofile)) sys.frame
   sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 # Rscript 在 --file 中把空格编码为 ~+~；只在原路径不存在时还原。
 if (!file.exists(script_file)) script_file <- gsub("~+~", " ", script_file, fixed = TRUE)
-source(file.path(dirname(normalizePath(script_file)), "lib", "common.R"))
+lib <- file.path(dirname(normalizePath(script_file)), "lib")
+source(file.path(lib, "common.R"))
+source(file.path(lib, "design.R"))
 
 opt <- parse_cli_args(commandArgs(trailingOnly = TRUE),
-                      defaults = list(design = "~ condition", alpha = "0.05", threads = "1", "lfc-shrink" = "false"))
-opt$alpha <- as.numeric(opt$alpha)
+                      defaults = list(threads = "1"))
+settings <- if (is.null(opt$config)) list() else yaml::read_yaml(opt$config)$differential_expression
+if (!is.null(opt$design)) settings$design <- opt$design
+if (!is.null(opt$alpha)) settings$alpha <- as.numeric(opt$alpha)
 library(DESeq2)
 library(BiocParallel)
-shrink <- tolower(opt[["lfc-shrink"]]) == "true"
+shrink <- isTRUE(settings$lfc_shrink)
+if (!is.null(opt[["lfc-shrink"]])) {
+  value <- tolower(opt[["lfc-shrink"]])
+  if (!value %in% c("true", "false")) stop("--lfc-shrink 只接受 true 或 false。")
+  shrink <- value == "true"
+}
 if (shrink && !requireNamespace("ashr", quietly = TRUE))
   stop("lfc_shrink 需要 R 包 ashr；请运行 install_envs.sh --only r 补装 r 环境。")
 
@@ -27,10 +36,21 @@ if (shrink && !requireNamespace("ashr", quietly = TRUE))
 # raw[, sample_df$sample_id] 按样本名取列，确保计数列与样本表行一一对应。
 # 27 行样本表会得到 27 列 counts；输入始终是原始 counts，不是 TPM/TMM。
 raw <- read_tsv(opt$counts)
-sample_df <- read_tsv(opt$samples)
+model <- validate_design(read_tsv(opt$samples), read_tsv(opt$contrasts), settings)
+sample_df <- model$samples
+contrasts <- model$contrasts
+design <- model$design
+opt$alpha <- model$alpha
+if (!identical(names(raw)[1L], "gene_id") || anyDuplicated(names(raw)) ||
+    !setequal(names(raw)[-1L], sample_df$sample_id))
+  stop("counts 的样本列必须与样本表一一对应。")
+if (anyDuplicated(raw$gene_id) || any(!nzchar(trimws(raw$gene_id))))
+  stop("counts 的 gene_id 不能为空或重复。")
 count_df <- as.matrix(raw[, sample_df$sample_id, drop = FALSE])
 storage.mode(count_df) <- "numeric"
 rownames(count_df) <- raw$gene_id
+if (any(!is.finite(count_df) | count_df < 0) || any(colSums(count_df) == 0))
+  stop("counts 必须为非负有限数值，各样本总计数必须大于零。")
 
 # 02 预过滤：只保留全部样本总 counts > 20 的基因。
 # rowSums 按基因求总和；逗号前筛基因，逗号后留空保留全部样本。
@@ -51,14 +71,8 @@ rownames(count_df) <- raw$gene_id
 # ]
 count_df.filter <- count_df[rowSums(count_df) > 20, , drop = FALSE]
 
-# 03 准备分组和设计；每个样本仍属于样本表中的原分组。
-# 行名设置为 sample_id，用于对应计数列；as.formula 将 "~ condition" 转为 R 公式。
-# 设计涉及的分组列转为 factor，水平按样本表首次出现的顺序排列。
-rownames(sample_df) <- sample_df$sample_id
-design <- as.formula(opt$design)
-for (variable in all.vars(design)) {
-  sample_df[[variable]] <- factor(sample_df[[variable]], levels = unique(sample_df[[variable]]))
-}
+# 03 样本分组、协变量和比较方向已经在读取时由 validate_design 统一校验。
+if (!nrow(count_df.filter)) stop("DESeq2 预过滤后无基因，请检查计数矩阵和文库深度。")
 
 # 04 创建一个包含全部样本的 DESeq2 对象。
 # countData 是过滤后的基因×样本矩阵；colData 是这些样本的分组信息。
@@ -85,7 +99,13 @@ write_tsv(data.frame(gene_id = rownames(deseq2.obj),
           file.path(opt$outdir, "normalized_counts.tsv"))
 write_tsv(data.frame(sample_id = colnames(deseq2.obj), size_factor = sizeFactors(deseq2.obj)),
           file.path(opt$outdir, "size_factors.tsv"))
-contrasts <- read_tsv(opt$contrasts)
+# 非显著、无法检验和两个方向分开标示。保留原 significant（仅 padj）接口。
+classify <- function(padj, lfc) {
+  tested <- is.finite(padj) & is.finite(lfc)
+  hit <- tested & padj < opt$alpha & abs(lfc) >= model$cutoff & lfc != 0
+  list(is_DEG = hit, regulation = ifelse(!tested, "untested",
+       ifelse(!hit, "not_DEG", ifelse(lfc > 0, "up", "down"))))
+}
 # 每一行是一个比较；combined 按比较逐份存放结果，最后再合成一张总表。
 combined <- vector("list", nrow(contrasts))
 for (i in seq_len(nrow(contrasts))) {
@@ -110,14 +130,34 @@ for (i in seq_len(nrow(contrasts))) {
   }
   # 先按 padj 再按 pvalue 排序；基因 ID 打破并列，NA 放末尾。
   table <- table[order(table$padj, table$pvalue, table$gene_id, na.last = TRUE), , drop = FALSE]
-  # significant 只标记 padj < alpha；倍数变化阈值由后续交集模块另外筛选。
+  # significant 只标记 padj < alpha，is_DEG 另加本模块的变化幅度阈值。
   table$significant <- !is.na(table$padj) & table$padj < opt$alpha
-  # 每比较一份 TSV；再附上四列比较信息，存入 combined。
-  write_tsv(table, file.path(opt$outdir, "contrasts", paste0(contrast$contrast_id, ".tsv")))
-  combined[[i]] <- cbind(
-    contrast[c("contrast_id", "factor", "numerator", "denominator")], table
-  )
+  table[c("is_DEG", "regulation")] <- classify(table$padj, table$log2FoldChange)
+  if (shrink)
+    table[c("is_DEG_shrunk", "regulation_shrunk")] <- classify(table$padj, table$log2FoldChange_shrunk)
+  table$primary <- contrast$contrast_id %in% model$primary
+  combined[[i]] <- table
 }
-# rbind 纵向叠加各比较；RDS 保存整个拟合对象，可用 readRDS() 重新读取。
+# 主比较族内所有可检验的基因×比较用原始 pvalue 一次 BH。
+# 不把 DESeq2 各比较独立过滤后留下的 padj 再校正，探索性比较该列为 NA。
+primary <- which(contrasts$contrast_id %in% model$primary)
+if (length(primary)) {
+  p <- unlist(lapply(combined[primary], function(x) x$pvalue), use.names = FALSE)
+  valid <- is.finite(p)
+  adjusted <- rep(NA_real_, length(p))
+  adjusted[valid] <- p.adjust(p[valid], method = "BH")
+  adjusted <- matrix(adjusted, ncol = length(primary))
+}
+for (i in seq_len(nrow(contrasts))) {
+  contrast <- contrasts[i, , drop = FALSE]
+  table <- combined[[i]]
+  table$padj_primary <- if (i %in% primary) adjusted[, match(i, primary)] else NA_real_
+  table$is_DEG_primary <- if (i %in% primary)
+    classify(table$padj_primary, table$log2FoldChange)$is_DEG else NA
+  write_tsv(table, file.path(opt$outdir, "contrasts", paste0(contrast$contrast_id, ".tsv")))
+  combined[[i]] <- data.frame(contrast_id = contrast$contrast_id, factor = contrast$factor,
+                              numerator = contrast$numerator, denominator = contrast$denominator,
+                              table, check.names = FALSE)
+}
 write_tsv(do.call(rbind, combined), file.path(opt$outdir, "de_results.tsv"))
 saveRDS(deseq2.obj, file.path(opt$outdir, "deseq2_dataset.rds"))

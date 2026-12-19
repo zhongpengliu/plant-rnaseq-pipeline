@@ -14,7 +14,7 @@ source(file.path(dirname(normalizePath(script_file)), "lib", "common.R"))
 
 # 01 读取命令参数。兼容 --参数 值 和 --参数=值，后者可明确传入空排除名单。
 args <- commandArgs(trailingOnly = TRUE)
-opt <- parse_cli_args(args, defaults = list("min-count" = "10", "min-samples" = "3", "network-type" = "unsigned",
+opt <- parse_cli_args(args, defaults = list("min-count" = "10", "min-samples" = "3", "network-type" = "signed",
                         "r2-cutoff" = "0.8", "max-block-size" = "5000", seed = "10",
                         "exclude-samples" = "", threads = "1"))
 for (key in c("counts", "samples", "outdir")) {
@@ -71,6 +71,7 @@ if (anyDuplicated(excluded) || any(!excluded %in% samples$sample_id)) stop("excl
 samples <- samples[!samples$sample_id %in% excluded, , drop = FALSE]
 counts <- counts[, samples$sample_id, drop = FALSE]
 if (nrow(samples) < 15L) stop("WGCNA 至少需要 15 个样本；请勿以组平均替代独立重复。")
+if (nrow(samples) < 20L) warning("WGCNA 样本数不足 20，模块稳定性需谨慎解释。")
 if (min_samples > nrow(samples)) stop("min_samples 不能超过保留的样本数。")
 samples$condition <- factor(samples$condition, levels = unique(samples$condition))
 rownames(samples) <- samples$sample_id

@@ -3,30 +3,40 @@
 script_path <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1L]))
 template <- dirname(dirname(script_path))
 script <- file.path(template, "scripts", "emapperx.R")
-baseline <- Sys.getenv("RNASEQ_BASELINE", file.path(dirname(template), "rnaseq_template"))
-old_script <- file.path(baseline, "modules", "07_annotation", "emapperx.R")
-work <- tempfile("singlefile-orgdb-", tmpdir = "/tmp")
+source(script)
+map_fixture <- data.frame(gene_id = "g1", source_id = "s1", aa_length = "90")
+no_hit <- tempfile()
+writeLines("#query\tPreferred_name", no_hit)
+stopifnot(identical(validate_annotation_ids(map_fixture, read_emapper(no_hit)), "g1"))
+expect_invalid <- function(expr) stopifnot(inherits(try(expr, silent = TRUE), "try-error"))
+expect_invalid(validate_annotation_ids(rbind(map_fixture, map_fixture), data.frame(query = "g1")))
+expect_invalid(validate_annotation_ids(map_fixture, data.frame(query = c("g1", "g1"))))
+expect_invalid(validate_annotation_ids(map_fixture, data.frame(query = "outside")))
+expect_invalid(validate_annotation_ids(map_fixture, data.frame(query = "")))
+writeLines("invalid header", no_hit)
+expect_invalid(read_emapper(no_hit))
+work <- tempfile("singlefile-orgdb-")
 dir.create(work)
 read_tsv <- function(path) read.delim(path, sep = "\t", quote = "", comment.char = "", check.names = FALSE,
                                     colClasses = "character", na.strings = character())
 expected_tables <- c("gene2go.tsv", "go_term_names.tsv", "annotation_stats.tsv", "go_level2.tsv",
   "kegg_pathways.tsv", "kegg_classification.tsv", "kegg_unmapped.tsv", "cog_annotations.tsv",
   "cog_classification.tsv", "cog_unmapped.tsv", "stats.tsv", "go_dropped.tsv")
-run_fixture <- function(name, records, implementation = "new") {
-  folder <- file.path(work, paste(name, implementation, sep = "_"))
+run_fixture <- function(name, records) {
+  folder <- file.path(work, name)
   dir.create(folder)
   map <- file.path(folder, "protein_map.tsv")
   ann <- file.path(folder, "genes.emapper.annotations")
   writeLines(c("gene_id\tsource_id\taa_length", "g1\tt1\t100", "g2\tt2\t120", "g3\tt3\t80", "g4\tt4\t90"), map)
   writeLines(c("#query\tPreferred_name\tGOs\tKEGG_ko\tKEGG_Pathway\tCOG_category", records), ann)
   output <- file.path(folder, "orgdb")
-  command <- c(if (implementation == "new") script else old_script, "--annotations", ann,
+  command <- c(script, "--annotations", ann,
     "--protein-map", map, "--outdir", output, "--tax-id", "39947", "--genus", "Oryza", "--species", "singlefiletest",
     "--author", "Template Test", "--maintainer", "Template Test <test@example.org>")
   log <- file.path(folder, "build.log")
   status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(command), stdout = log, stderr = log)
   if (status != 0L) stop(paste(readLines(log, warn = FALSE), collapse = "\n"))
-  if (implementation == "new") {
+  {
     scientific <- list.files(output, pattern = "\\.(tsv|tar.gz|sqlite)$", recursive = TRUE, full.names = TRUE)
     before <- tools::md5sum(scientific)
     status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(c(
@@ -35,7 +45,7 @@ run_fixture <- function(name, records, implementation = "new") {
     stopifnot(identical(before, tools::md5sum(scientific)))
   }
   stopifnot(all(file.exists(file.path(output, expected_tables))))
-  if (implementation == "new") stopifnot(!file.exists(file.path(output, "manifest.json")))
+  stopifnot(!file.exists(file.path(output, "manifest.json")))
   database_path <- list.files(file.path(output, "R_Library"), pattern = "\\.sqlite$", recursive = TRUE, full.names = TRUE)
   stopifnot(length(database_path) == 1L, file.info(file.path(output, "custom_orgdb.tar.gz"))$size > 0L)
   database <- AnnotationDbi::loadDb(database_path)
@@ -55,11 +65,6 @@ fixtures <- list(
 results <- list()
 for (name in names(fixtures)) {
   results[[name]] <- run_fixture(name, fixtures[[name]])
-  if (file.exists(old_script)) {
-    reference <- run_fixture(name, fixtures[[name]], "old")
-    for (table in expected_tables) stopifnot(identical(readLines(file.path(results[[name]]$output, table)),
-                                                       readLines(file.path(reference$output, table))))
-  }
 }
 full <- results$full
 retained_go <- read_tsv(file.path(full$output, "gene2go.tsv"))
@@ -91,5 +96,4 @@ stopifnot(nrow(read_tsv(file.path(results$empty$output, "go_level2.tsv"))) == 0L
           all(read_tsv(file.path(results$empty$output, "annotation_stats.tsv"))$Annotated_Genes == "0"),
           all(as.numeric(read_tsv(file.path(results$root_only$output, "go_level2.tsv"))$Count) == 0))
 cat("[PASS] Real OrgDB builds, eggNOG5/7 tables, IEA and dropped GO, official BP/CC/MF groupGO, KEGG 40/200=20%, empty/root-only outputs.\n")
-if (file.exists(old_script)) cat("[PASS] Every scientific TSV is identical to the previous template across four fixtures.\n")
 cat("[ARTIFACTS]", work, "\n")

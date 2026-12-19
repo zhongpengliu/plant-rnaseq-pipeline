@@ -1,10 +1,32 @@
-# 植物转录组 RNA-seq 流程 v24（公开整理版 v1.0.0）
+# 植物转录组 RNA-seq 流程 v25
 
 英文总览见 [README.md](README.md)。本页为完整中文说明。
 
 ![植物转录组分析流程技术路线图](docs/assets/plant_rnaseq_workflow_zh.png)
 
-*v24 技术路线图：阶段 0 的输入与自检依次进入质控/比对/定量、差异表达、eggNOG 双版本注释与富集、signed WGCNA，以及在线 Pathview / 离线发表级示意图的双轨通路可视化。标签为对应的 `run.sh` 局部运行模式。矢量版：[SVG](docs/assets/plant_rnaseq_workflow_zh.svg)。*
+*历史架构图（v24）。v25 的运行方式和参数以本页及 [配置说明](config/README.md) 为准。*
+
+## v25 独立运行
+
+在新的可写目录检出 v25 或解压源码。使用本版附带的模板和锁文件创建新项目。可复用原始测序数据、参考文件和对应的官方数据库。无需旧版源码、环境、索引或中间结果。保留原项目以便比对。
+
+```bash
+bash install_envs.sh --locked
+bash check_envs.sh
+bash new_project.sh /path/to/project
+# 编辑项目中的 config.yaml、samples.tsv、contrasts.tsv，核对建库方向与分组
+bash run.sh --config /path/to/project/config.yaml --core-only --dry-run
+bash run.sh --config /path/to/project/config.yaml --core-only
+bash check_quality.sh --core-only /path/to/project
+```
+
+核心流程从双端 FASTQ 运行至差异分析，保留模板中的其他配置段即可。完整流程须填写两个 eggNOG 数据库、物种和 OrgDB 信息，运行时去掉 `--core-only`。
+
+- 样本表明确指定 R1、R2 及实验组。仅在确认文件名规则后开启 `metadata.allow_inferred_groups`。交换读段顺序会重建受影响的清洗、比对、计数和依赖结果。外源蛋白映射必须能对应计数所用的基因和选定转录本。
+- 建模前检查分组、重复、混杂和设计矩阵秩。正 log2FC 表示分子组较高。差异表区分 `significant`、`is_DEG` 与 `regulation`，保留原始及可选收缩值。可用 `primary_comparisons` 预先指定联合 BH 校正范围。各下游模块的阈值应逐项核对。
+- 单比较和交集富集均要求背景基因的 padj 和所选 log2FC 有限。汇总表列出未匹配 ID 及匹配后无对应注释的数量。WGCNA 默认按 signed 扫描和建网，自动选幂要求两者一致。`assess_stability` 在固定模块成员的前提下逐个去掉样本，评估模块特征向量的稳定性。
+- 正式运行 Snakemake 的配置快照、输入表、锁文件摘要、工具版本、参考文件及数据库信息见项目内 `results/provenance/`。建议填写各 `release`，这些记录可能包含私有路径及样本信息。详见[质量核验](docs/quality.md)和[测试说明](validation/README.md)。
+
 
 ## 范围与边界
 
@@ -26,9 +48,9 @@
 | 功能注释 | eggNOG-mapper v2（eggNOG 5）与 v3（eggNOG 7）、自建 OrgDB | `results/annotations/` |
 | 交集图 | Venn / UpSet | `results/venn/` |
 | ORA 富集 | clusterProfiler（GO / KEGG，含交集富集） | `results/enrichment/` |
-| GSEA / GSVA | 基于 DESeq2 Wald `stat` 的 fgsea / GSVA | `results/gsea_gsva/` |
+| GSEA / GSVA | Wald `stat` 排序的 fgsea，标准化表达量的 GSVA + limma | `results/gsea_gsva/` |
 | Pathview 通路图 | pathview（首次需要访问 KEGG） | `results/pathways/` |
-| 发表级通路示意图 | 离线 matplotlib 矢量图（v24） | `results/pathways_pub/` |
+| 发表级通路示意图 | 离线 matplotlib 矢量图 | `results/pathways_pub/` |
 | 共表达 | 单块 signed WGCNA、性状相关、Cytoscape 导出、同心环网络、hub 注释 | `results/wgcna/` |
 
 下游筛选默认使用 `padj < 0.05` 且 `|log2FC| >= 1`，可在 `config.yaml` 中修改。WGCNA 是对独立过滤后 counts 的 signed 网络，不以差异基因名单为输入。
@@ -62,7 +84,7 @@ Snakemake 规则在 `rules/*.smk`。失败后可用同一条 `run.sh` 命令续�
 ## 快速开始
 
 1. 在 Linux x86_64 上安装 [pixi](https://pixi.sh)，或用环境变量 `PIXI_BIN` 指定可执行文件。
-2. 在流程根目录运行：`bash install_envs.sh`，然后 `bash check_envs.sh`。
+2. 在流程根目录运行：`bash install_envs.sh --locked`，然后 `bash check_envs.sh`。
 3. `bash new_project.sh /path/to/project`，编辑该目录中的 `config.yaml`、`samples.tsv`、`contrasts.tsv`。填写基因组、注释、eggNOG 数据库路径、文库链特异性和 OrgDB 分类信息。详见 [config/README.md](config/README.md)。
 4. 预运行：`./run.sh --config /path/to/project/config.yaml --dry-run`
 5. 在与 `resources.cores`、`resources.total_memory_gb` 一致的资源上运行，或用 `--cores`、`--memory-gb` 覆盖。通用 Slurm 模板见 `templates/`。
@@ -72,17 +94,17 @@ Snakemake 规则在 `rules/*.smk`。失败后可用同一条 `run.sh` 命令续�
 
 ```
 bash scripts/install_cytoscape_plot_env.sh      # WGCNA 同心环作图
-bash scripts/install_gsea_gsva_env.sh           # 如尚未安装 GSEA/GSVA 相关 R 包
 bash scripts/pathway_pub/install_pathway_pub_env.sh
 ```
 
 ## 常用 `--*-only` 运行模式
 
-这些选项互斥。局部模式要求文档所述的上游文件已经存在，不会启动全量原始数据重跑。
+这些选项互斥。除核心模式外，局部模式要求文档所述的上游文件已经存在，不会启动全量原始数据重跑。
 
 | 选项 | 运行内容 | 典型前提 |
 | --- | --- | --- |
 | （无） | 按 `config.yaml` 启用的完整 DAG | 已填写配置、FASTQ 和参考 |
+| `--core-only` | 核心流程至 DESeq2 和作图 | 双端 FASTQ、参考、设计表 |
 | `--eggnog7-only` | eggNOG 7 注释与 OrgDB 图 | 参考处理得到的蛋白 FASTA |
 | `--orgdb-only {eggnog5\|eggnog7\|both}` | 重建 OrgDB / 作图 | 已有 mapper 注释文件 |
 | `--venn-only` | Venn / UpSet | 差异比较表 |

@@ -20,13 +20,16 @@ raw_dir: null
 # 此段只控制 metadata 生成；正式分析仍读取下面的 samples / contrasts。
 metadata:
 
-  # null：沿用旧文件名分组规则，例如 treated-1-1、treated-1-2 都属于 treated_1。
+  # 使用 metadata.sh 时默认要求 sample_info。只有显式允许推断，才从文件名末尾去掉重复号。
   # 填写 TAB 信息表路径：按你填写的 condition 分组，不从送样编号猜处理。
   # 信息表必填 sample_id / condition；tissue、time、batch 等附加列保留到样本表。
   # sample_id和condition用英文字母或数字开头，后续允许字母、数字、下划线、点、短横线；不含空格或中文。
   # 可同时提供 read1 / read2 两列直接指定文件；每行两端一起填写，或一起留空后按后缀查找。
   # 信息表路径及表内相对 FASTQ 路径均以项目 config.yaml 所在目录为基准。
   sample_info: null
+  allow_inferred_groups: false
+  # 定向比较，如 [[treated, control]]，与 extra_comparisons 互斥；空列表沿用下面的自动规则。
+  primary_pairs: []
 
   # 原始 R1 文件后缀；去掉后缀后须与 sample_id 精确一致。
   # 例如 sample_id=control_1 时，默认查找 control_1_1.fq.gz。
@@ -95,6 +98,8 @@ hisat2:
 # 不是选择最长单个 CDS 片段，也不是按含 UTR 的 mRNA 总长度选择。
 # 官方依据：https://github.com/gpertea/gffread
 reference:
+  # 用引号填写参考或数据库发行版本，写入运行记录。未知时保留 null。
+  release: null
 
   # 参考基因组 FASTA 路径，供序列提取和 HISAT2 建索引；建议提供未压缩 FASTA。
   # 必须与下面注释使用同一参考版本和染色体名称。
@@ -139,6 +144,8 @@ reference:
 # 5与7的注释、OrgDB和分类结果分别保存，不把两版数据库混用。
 # 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v2.1.15
 eggnog5:
+  # 用引号填写参考或数据库发行版本，写入运行记录。未知时保留 null。
+  release: null
 
   # eggNOG 5 配套数据库所在目录；需要 eggnog.db、eggnog.taxa.db、eggnog_proteins.dmnd。
   # 填写存放数据库的目录，不是其中某一个文件。
@@ -170,6 +177,8 @@ eggnog5:
 # v3没有本配置的 eggNOG5 go_evidence 参数，不能直接照搬5的所有软件选项。
 # 官方依据：https://github.com/eggnogdb/eggnog-mapper/tree/v3.0.0-beta6
 eggnog7:
+  # 用引号填写参考或数据库发行版本，写入运行记录。未知时保留 null。
+  release: null
 
   # eggNOG 7 官方数据库目录；包含注释库、分类库及所选搜索方式的库。
   # diamond 需要 eggnog_proteins.dmnd；mmseqs 需要 mmseqs/mmseqs.db 及配套文件。
@@ -222,9 +231,17 @@ differential_expression:
 
   # 设计公式引用 samples.tsv 的列；~ condition 表示按处理分组解释计数差异。
   # 可写 ~ batch + condition 或 ~ subject + condition，但样本表必须有真实对应列，因素不能完全混淆。
-  # 当前脚本把公式涉及的列都转为分类变量，不直接按连续数值协变量建模。
+  # 仅接受加性设计，连续协变量应列入 continuous。多 lane 请先按生物样本合并。
   # 加batch只在DE模型中考虑批次，不自动从PCA或独立WGCNA数据扣除批次。
   design: '~ condition'
+  continuous: []
+  min_replicates: 2
+  # 同一独立生物单位的标识列。null 自动识别 biological_id 或 subject。
+  biological_unit: null
+  # 指定主要比较 ID 时另报这些检验联合 BH 校正后的 padj_primary。勿同时指定反向比较。
+  primary_comparisons: []
+  # is_DEG 和 regulation 使用以下阈值和 alpha。significant 仅判断 padj。
+  min_abs_log2fc: 1
 
   # 显著性阈值，传给 DESeq2::results(alpha=...)，也参与其独立过滤优化。
   # significant=TRUE 条件是 padj 非NA且严格小于此值，不包含倍数变化门槛。
@@ -233,9 +250,9 @@ differential_expression:
   alpha: 0.05
 
   # 是否用 ashr 对每个比较的 log2FC 做收缩（DESeq2::lfcShrink）：true / false。
-  # true 只在结果表新增 log2FoldChange_shrunk 列；log2FoldChange、pvalue、padj、significant 保持不变。
+  # true 增加 log2FoldChange_shrunk 和相应 DEG 标记；log2FoldChange、pvalue、padj、significant 保持不变。
   # 低表达基因的倍数估计噪声大，收缩值更适合按倍数筛选和排序。
-  # 需要 rnaseq-r 环境含 r-ashr：install_envs.sh --only r --update。比较用 contrast，故只能用 ashr，apeglm 不适用。
+  # 需要 rnaseq-r 环境含 r-ashr：install_envs.sh --only r --locked。比较用 contrast，故只能用 ashr，apeglm 不适用。
   lfc_shrink: false
 
   # 下游（Venn/UpSet、富集、通路图、WGCNA hub）按倍数阈值筛选及判断上下调时使用的列：raw / shrunk。
@@ -397,7 +414,7 @@ plotting:
 # WGCNA独立共表达支线：完整原始counts → 独立过滤 → DESeq2 VST → 网络 → 实测性状关联。
 # 保留每个独立样本，不取组平均，不用差异基因名单或DE严格过滤后的模型。
 # VST使用独立~condition、blind=FALSE，不再取log，不自动去未知批次或删除异常样本。
-# 官方依据：https://edo98811.github.io/WGCNA_official_documentation/faq.html 和 https://github.com/cran/WGCNA/tree/1.73
+# 官方依据：https://edo98811.github.io/WGCNA_official_documentation/faq.html 和 https://github.com/cran/WGCNA/tree/1.74
 wgcna:
 
   # true：加入全流程；false：不进行WGCNA，不影响其余分析。
@@ -419,32 +436,16 @@ wgcna:
   # 提高此值更严格；只影响WGCNA，不修改DE/counts-TMM固定过滤或普通表达矩阵。
   min_samples: 3
 
-  # 寻找软阈值β时，pickSoftThreshold评估哪一种网络；不直接决定最终建网类型。
-  # 可填unsigned、signed、"signed hybrid"（中间有空格，建议保留引号）。
-  # unsigned按|r|取幂；signed按(1+r)/2取幂；signed hybrid只保留正相关后取幂。
-  # 默认signed对应案例的扫描方式；改此值重跑准备（包含VST）及下游，诊断图标明实际类型。
-  # 旧项目缺少此字段时沿用network_type；不会自动改成此处的新示例默认signed。
+  # 正式建网类型可选 signed、unsigned 或 "signed hybrid"。默认保留相关方向。
+  network_type: signed
+  # 未指定时随 network_type，自动选幂时两者必须一致。
   soft_threshold_network_type: signed
+  # TOM 可选 signed 或 unsigned，省略时随网络类型（signed hybrid 使用 signed）。
+  tom_type: signed
+  # 可选。固定模块成员，逐一留出样本重算模块第一主成分，报告绝对相关性。
+  assess_stability: false
 
-  # 正式建网时传给blockwiseModules的networkType；与上面的扫描类型分别设置。
-  # 可填unsigned、signed、"signed hybrid"；Pearson相关系数r的处理方式同上。
-  # 默认unsigned：强正/负相关都可形成连接，同模块不一定表示所有基因同向变化。
-  # 修改此值只重跑建网及下游；不重新准备VST或软阈值诊断。
-  network_type: unsigned
-
-  # 正式建网时传给blockwiseModules的TOMType，可填unsigned或signed。
-  # TOM利用直接连接及共同邻居衡量拓扑重叠；它不是普通Pearson相关系数。
-  # 此项独立于network_type，不自动联动；修改后重建网络、模块及下游，不重做准备。
-  # 默认unsigned；旧项目没有此字段时也使用unsigned。现有TOM保存和导出方式保留。
-  tom_type: unsigned
-
-  # null：使用扫描阶段按soft_threshold_network_type自动估计的β。
-  # 在候选1–20中选无标度拟合R²严格超过r2_cutoff的最小power。
-  # 扫描与正式建网类型不同时仍可运行，日志提示β来源及类型差异；不代表同一β对两种类型同样合适。
-  # 没有候选时建网停止，上游soft_threshold.tsv/pdf和VST诊断保留；看图后填正整数续跑。
-  # 手动正整数不限制在1–20；改power只重跑建网及下游，不重新准备VST。
-  # 手动值优先，不固定为案例的13；network.rds记录β及其自动/手动来源和三个实际类型。
-  # power是把相关强度取幂，不是P值或最低相关系数；提高它通常削弱中等强度连接。
+  # null 自动选幂；扫描类型与正式网络不同仅允许手动正整数。无可用自动值时停止并保留诊断图。
   power: null
 
   # 自动软阈值选择的无标度拟合R²标准，与诊断图红线一致。
@@ -514,7 +515,7 @@ wgcna:
     # 增大阈值通常减少边；没有导出的跨块边表示未计算，不表示TOM为零。
     threshold: 0.02
 
-    # v22：导出后是否绘制已确认的同心环网络图（第4版版式）。
+    # 按 index.tsv 读取所选模块全部分块并画同心环，模块总览见 modules.png。
     # true 时写入 results/wgcna/cytoscape_figures/，只读 cytoscape/ 导出表，不改 top_genes 或 threshold。
     # 旧配置未写本键时视为 true；设为 false 则全流程和 --wgcna-export-only 不自动作图，仍可用 --wgcna-figures-only 单独出图。
     plot_networks: true
@@ -711,15 +712,29 @@ pathway_visualization:
   # 缓存存在时可复用；已缓存底图可供后续离线绘图。首次获取需能访问KEGG。
   kegg_cache: .cache/kegg_pathways
 
-# 预排序 GSEA 与 GSVA（v23）。默认关闭，不改变差异、WGCNA 或 ORA 富集参数。
+# 预排序 GSEA 与 GSVA。默认关闭，不改变差异、WGCNA 或 ORA 富集参数。
 # 已有项目如需补做 GSEA/GSVA，应另写一份配置调用 --gsea-gsva-only，不要改原 config.yaml，也不要把整份项目切到新模板上重跑全流程。
 # 排序指标固定为 DESeq2 Wald stat；基因集大小默认与 ORA 富集一致（10–500）。
 # GSVA 使用 log2(normalized_counts + 1) 与 gsvaParam(kcdf="Gaussian")，不丢弃 WGCNA 过滤掉的基因。
 gsea_gsva:
   enabled: false
+  seed: 25
+  alpha: 0.05
   annotation_sources: [eggnog5, eggnog7]
   comparisons: []
   collections: [GO_BP, GO_CC, GO_MF, KEGG]
   ranking_metric: stat
   min_size: 10
   max_size: 500
+
+
+# check_quality.sh 的参考阈值，按物种、文库和参考质量调整，详见 docs/quality.md。
+# 比例依次为低于此值 FAIL、低于此值 WARNING。grey 为高于此值 WARNING、FAIL。
+quality:
+  fastq_pairs: 10000  # 每个样本检查的双端记录数，0 检查全部
+  retention: [0.50, 0.80]
+  q30: [0.60, 0.85]
+  alignment: [0.50, 0.75]
+  assigned: [0.30, 0.60]
+  annotation: [0.05, 0.40]
+  grey: [0.50, 0.90]

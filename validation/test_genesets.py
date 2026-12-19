@@ -1,10 +1,4 @@
-"""v23 GSEA/GSVA 入口检查，并复用 v22 / v21 / v20 的输入检查。
-
-在已安装的 workflow 环境中运行（不要对共享 .pixi 执行 pixi install）：
-  .pixi/envs/workflow/bin/python validation/v23_input_checks.py
-
-测试使用临时项目，不写入正式分析结果目录，也不要在已有正式项目目录中做预运行。
-"""
+"""Standalone launcher regression tests with temporary projects."""
 from pathlib import Path
 import subprocess
 import sys
@@ -15,27 +9,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "validation"))
 
-from v20_input_checks import InputChecks  # noqa: F401,E402
-from v21_input_checks import IntersectionDirUnit, V21LauncherChecks  # noqa: F401,E402
-from v22_input_checks import V22LauncherChecks  # noqa: F401,E402
+import test_samples
 
 
-def _v23_help_keeps_figures_only(self):
-    """v23 帮助文本改为模板 v23，但仍保留 v22 的作图入口。"""
-    result = subprocess.run(
-        ["bash", str(ROOT / "run.sh"), "--help"],
-        cwd=self.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-    )
-    self.assertEqual(result.returncode, 0, result.stdout)
-    self.assertIn("v24", result.stdout)
-    self.assertIn("--wgcna-figures-only", result.stdout)
-    self.assertIn("--gsea-gsva-only", result.stdout)
-
-
-V22LauncherChecks.test_help_lists_v22_and_figures_only = _v23_help_keeps_figures_only
-
-
-class V23LauncherChecks(InputChecks):
+class GeneSetLauncherChecks(test_samples.InputChecks):
     def invoke(self, script, *args, error=None):
         config_path = self.project / "config.yaml"
         config_path.write_text(yaml.safe_dump(self.config))
@@ -63,13 +40,13 @@ class V23LauncherChecks(InputChecks):
                 self.assertEqual(g["max_size"], 500)
                 self.assertEqual(g["ranking_metric"], "stat")
 
-    def test_help_lists_v23_and_gsea_gsva_only(self):
+    def test_help_lists_venn_and_gsea_gsva_only(self):
         result = subprocess.run(
             ["bash", str(ROOT / "run.sh"), "--help"],
             cwd=self.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("v24", result.stdout)
+        self.assertIn("v25", result.stdout)
         self.assertIn("--gsea-gsva-only", result.stdout)
         self.assertIn("--wgcna-figures-only", result.stdout)
 
@@ -102,7 +79,7 @@ class V23LauncherChecks(InputChecks):
             (org / "kegg_pathways.tsv").write_text("GID\tPathway\tPathway_Name\n")
 
     def test_gsea_gsva_only_dry_run_does_not_plan_other_modules(self):
-        contrasts = ["treated_vs_control"]
+        contrasts = ["B_vs_A"]
         sources = ["eggnog5"]
         self.config.setdefault("gsea_gsva", {})
         self.config["gsea_gsva"]["comparisons"] = contrasts

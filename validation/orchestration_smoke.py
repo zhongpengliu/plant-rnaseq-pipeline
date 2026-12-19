@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 import yaml
+from pixi_fixture import copy_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,22 +31,31 @@ class Workflow(unittest.TestCase):
         self.base = Path(self.temp.name)
         # 正式模板另复制到含空格路径；其旁边没有旧模板，验证运行时不借用旧目录。
         self.template = self.base / "template source with spaces"
-        shutil.copytree(ROOT, self.template,
-                        ignore=shutil.ignore_patterns("validation", "__pycache__", ".envs", ".snakemake"))
+        copy_source(self.template)
         self.project = self.base / "project with spaces"
         self.project.mkdir()
         self.bin = self.base / "bin"
         self.bin.mkdir()
-        for name in ("micromamba", "fastqc", "fastp", "featureCounts", "multiqc", "gffread", "hisat2-build", "hisat2", "samtools", "Rscript", "emapper.py"):
+        for name in ("fastqc", "fastp", "featureCounts", "multiqc", "gffread", "hisat2-build", "hisat2", "samtools", "Rscript", "emapper.py"):
             (self.bin / name).symlink_to(ROOT / "validation/mock_workflow_tools.py")
         (self.bin / "python").write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
         (self.bin / "python").chmod(0o755)
         (self.bin / "snakemake").symlink_to(Path(sys.executable).parent / "snakemake")
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
+        # Keep the real Pixi wrapper contract but instrument only the scheduling fixtures.
+        pixi = self.bin / "pixi"
+        pixi.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == shell-hook && $2 == --manifest-path && -f $3 && $4 == --environment && $6 == --shell && $7 == bash && $8 == --as-is ]]
+printf 'export MOCK_ENV=%q\\n' "$5"
+""")
+        pixi.chmod(0o755)
+        self.env.update(PIXI_BIN=str(pixi), REAL_RSCRIPT=str(ROOT / ".pixi/envs/r/bin/Rscript"))
         self.tool_log = self.base / "tool_calls.jsonl"
         self.env["MOCK_TOOL_LOG"] = str(self.tool_log)
         self.config = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
         self.config.update(project_id="smoke", library_type="unstranded")
+        self.config["resources"]["tmp_dir"] = "work"
         self.config["reference"].update(genome="genome.fa", annotation="genes.gff3", annotation_format="gff3", tax_id=4530, genus="Oryza", species="sativa")
         self.config["orgdb"].update(author="Test", maintainer="Test <test@example.org>")
         self.config["eggnog5"]["database_dir"] = "db5"
@@ -85,7 +95,7 @@ class Workflow(unittest.TestCase):
         config = self.project / "config.yaml"
         config.write_text(yaml.safe_dump(self.config))
         result = subprocess.run(["bash", str(self.template / "run.sh"), "--config", str(config),
-                                 "--env-root=" + str(self.base / "environment prefixes"), *options],
+                                 *options],
                                 cwd=self.base, env=self.env, text=True, capture_output=True)
         if bool(result.returncode == 0) != success:
             logs = "\n".join(f"{p.name}:\n{p.read_text()}" for p in (self.project / "logs").glob("*.log"))
@@ -151,11 +161,7 @@ class Workflow(unittest.TestCase):
         dryrun = self.run_workflow(*options, "--dry-run")
         self.assertIn("Params have changed", dryrun)
         self.assertIn("trim_reads", dryrun)
-        # run.sh 的 dry-run 仍通过 micromamba 启动 Snakemake；它不是分析执行。
-        dryrun_calls = self.tool_calls()[before:]
-        self.assertTrue(all(call["tool"] == "micromamba" and call["args"][3:5] == ["python", "-"]
-                            and Path(call["args"][2]).name == "rnaseq-workflow"
-                            for call in dryrun_calls), "dry-run must not execute scientific commands")
+        self.assertEqual(self.tool_calls()[before:], [], "dry-run must not execute scientific commands")
         self.run_workflow(*options)
         calls = self.tool_calls()[before:]
         self.assertEqual(len(self.calls_of(calls, "fastp")), 27)
@@ -287,8 +293,7 @@ class Workflow(unittest.TestCase):
             self.run_workflow(*options)
             calls = self.tool_calls()[before:]
             self.assertEqual(len(self.calls_of(calls, "Rscript", script)), 1)
-            self.assertTrue(all(call["tool"] == "micromamba" or
-                                (call["tool"] == "Rscript" and Path(call["args"][0]).name == script)
+            self.assertTrue(all((call["tool"] == "Rscript" and Path(call["args"][0]).name == script)
                                 for call in calls), calls)
             self.assertEqual(self.scientific_hashes(), scientific)
         self.assertIn("Nothing to be done", self.run_workflow(*options))
@@ -338,14 +343,13 @@ class Workflow(unittest.TestCase):
         path = self.project / "config.yaml"
         path.write_text(yaml.safe_dump(self.config))
         result = subprocess.run(["bash", str(self.template / "run.sh"), "--config", str(path),
-                                 "--env-root", str(self.base / "envs"), "--dry-run"],
+                                 "--dry-run"],
                                 cwd=self.base, env=self.env, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("MissingInputException", result.stdout + result.stderr)
 
-    @unittest.skipUnless(os.environ.get("R_LIBS_USER"), "set R_LIBS_USER to an edgeR library for the real Perl adapter check")
     def test_real_r_matrix_and_perl_legacy_rules(self):
-        real_rscript = shutil.which("Rscript")
+        real_rscript = self.env["REAL_RSCRIPT"]
         (self.bin / "Rscript").unlink()
         (self.bin / "Rscript").write_text('#!/bin/bash\nexec ' + shlex.quote(real_rscript) + ' "$@"\n')
         (self.bin / "Rscript").chmod(0o755)
@@ -374,8 +378,8 @@ class Workflow(unittest.TestCase):
                         "genes.TMM.TPM.tsv", "genes.legacy.TMM.CPM.tsv", "legacy_tmm_tpm_factors.tsv", "legacy_tmm_cpm_factors.tsv"]
         result = subprocess.run([str(self.bin / "snakemake"), "--snakefile", str(self.template / "Snakefile"),
                                  "--configfile", str(cfg), "--directory", str(self.project), "--cores", "1",
-                                 "--config", f"_config_path={cfg}", f"env_root={self.base / 'envs'}",
-                                 f"_micromamba={self.bin / 'micromamba'}", "--allowed-rules", "expression_matrices", "legacy_expression_scaling", "--",
+                                 "--config", f"_config_path={cfg}", f"_pixi={self.bin / 'pixi'}",
+                                 f"_pixi_manifest={self.template / 'pixi.toml'}", "--allowed-rules", "expression_matrices", "legacy_expression_scaling", "--",
                                  *["results/quanti/" + name for name in output_names]],
                                 cwd=self.base, env=self.env, text=True, capture_output=True)
         log = self.project / "logs/expression_matrices.log"

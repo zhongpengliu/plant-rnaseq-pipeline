@@ -64,6 +64,7 @@ if config.get("wgcna", {}).get("enabled", False):
     rule wgcna_network:
         input:
             prepared=rules.wgcna_prepare.output.prepared,
+            diagnostics=str(ROOT / "scripts/lib/network.R"),
             code=str(ROOT / "scripts/wgcna_network.R"),
             style=str(ROOT / "scripts/plot_style.R"),
             lib=str(ROOT / "scripts/lib/common.R")
@@ -71,6 +72,7 @@ if config.get("wgcna", {}).get("enabled", False):
             network="results/wgcna/network.rds",
             genes="results/wgcna/module_genes.tsv",
             sizes="results/wgcna/module_sizes.tsv",
+            stability="results/wgcna/module_stability.tsv",
             eigengenes="results/wgcna/module_eigengenes.tsv",
             dendrograms="results/wgcna/module_dendrograms.pdf",
             eigengene_plot="results/wgcna/eigengene_network.pdf",
@@ -85,6 +87,7 @@ if config.get("wgcna", {}).get("enabled", False):
             settings=(ENV_STAMP, config["wgcna"]["network_type"], config["wgcna"]["tom_type"], config["wgcna"]["max_block_size"],
                       config["wgcna"]["min_module_size"], config["wgcna"]["deep_split"],
                       config["wgcna"]["merge_cut_height"], config["wgcna"]["seed"]),
+            assess=str(config["wgcna"]["assess_stability"]).lower(),
             power="auto" if config["wgcna"]["power"] is None else str(config["wgcna"]["power"])
         threads:
             config["resources"]["wgcna_threads"]
@@ -100,6 +103,7 @@ if config.get("wgcna", {}).get("enabled", False):
                 Rscript {ROOT:q}/scripts/wgcna_network.R \
                 --plot-config {config[_config_path]:q} \
                 --prepared results/wgcna/prepared.rds \
+                --assess-stability {params.assess:q} \
                 --power {params.power:q} \
                 --network-type {config[wgcna][network_type]:q} \
                 --tom-type {config[wgcna][tom_type]:q} \
@@ -188,17 +192,24 @@ if config.get("wgcna", {}).get("enabled", False):
     # 不改变 top_genes、threshold 或建网参数；默认随导出一起运行，可用 plot_networks: false 关闭。
     rule wgcna_cytoscape_figures:
         input:
-            # 只依赖导出目录（wgcna_export 的声明输出）。不要再单列 index.tsv，
-            # 否则 --wgcna-export-only 预运行时 Snakemake 无法把该文件接到导出规则上。
-            # 单独作图时 run.sh 仍会检查 index.tsv 与 nodes.tsv 已存在。
+            # 完整流程由导出规则管理目录。仅作图时跟踪已有的索引和分块表。
             export="results/wgcna/cytoscape",
+            tables=(["results/wgcna/cytoscape/index.tsv"] + sorted(
+                str(path.relative_to(PROJECT)) for module in cyto_modules
+                for path in (PROJECT / "results/wgcna/cytoscape" / module).glob("block_*/*.tsv")
+            ) if MODE == "wgcna-figures" else []),
             code=str(ROOT / "scripts/plot_module_networks_v4.py"),
             runner=str(ROOT / "scripts/run_cytoscape_figures.sh"),
             font_regular=str(ROOT / "resources/fonts/texgyre-termes/texgyretermes-regular.otf"),
             font_bold=str(ROOT / "resources/fonts/texgyre-termes/texgyretermes-bold.otf")
         output:
             summary="results/wgcna/cytoscape_figures/plot_summary.tsv",
-            collage="results/wgcna/cytoscape_figures/六模块对照.png"
+            collage="results/wgcna/cytoscape_figures/modules.png",
+            report="results/wgcna/cytoscape_figures/README.md",
+            panels=[f"results/wgcna/cytoscape_figures/{module}/{name}"
+                    for module in config["wgcna"]["cytoscape"]["modules"]
+                    for name in (f"{module}_network.png", f"{module}_network.pdf",
+                                 "nodes_for_plot.tsv", "edges_for_plot.tsv")]
         params:
             settings=ENV_STAMP,
             modules=",".join(config["wgcna"]["cytoscape"]["modules"]),

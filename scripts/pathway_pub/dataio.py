@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -12,17 +13,7 @@ from pathlib import Path
 # Default input root is overridden by build.py (--input-dir / PATHWAY_PUB_INPUT).
 DATA_ROOT = Path(os.environ["PATHWAY_PUB_INPUT"]) if os.environ.get("PATHWAY_PUB_INPUT") else Path(".")
 
-# Preferred contrast order when these directory names exist under the input root.
-# Other contrast directories that contain gene_ko.tsv and pathway_genes.tsv are also used.
-DEFAULT_CONTRASTS = ("LL_1_vs_NL_1", "LL_2_vs_NL_2", "LL_3_vs_NL_3")
-CONTRASTS = DEFAULT_CONTRASTS
 SOURCES = ("eggnog5", "eggnog7")
-# Optional subtitle map for well-known contrast IDs; unknown IDs fall back to the contrast name.
-TIMEPOINT = {
-    "LL_1_vs_NL_1": "LL vs NL, 30 days",
-    "LL_2_vs_NL_2": "LL vs NL, 45 days",
-    "LL_3_vs_NL_3": "LL vs NL, 60 days",
-}
 
 
 def discover_contrasts(root: Path, sources=SOURCES):
@@ -34,15 +25,16 @@ def discover_contrasts(root: Path, sources=SOURCES):
         for child in src_dir.iterdir():
             if child.is_dir() and (child / "gene_ko.tsv").is_file() and (child / "pathway_genes.tsv").is_file():
                 found.add(child.name)
-    ordered = [c for c in DEFAULT_CONTRASTS if c in found]
-    ordered += sorted(found - set(DEFAULT_CONTRASTS))
-    return tuple(ordered)
+    return tuple(sorted(found))
 
 
 def _bool(v):
-    if isinstance(v, bool):
-        return v
-    return str(v).strip().upper() in {"TRUE", "T", "1", "YES"}
+    flag = str(v).strip().upper()
+    if flag in {"TRUE", "T", "1", "YES"}:
+        return True
+    if flag in {"FALSE", "F", "0", "NO"}:
+        return False
+    raise ValueError(f"Invalid significant flag in pathway_genes.tsv: {v!r}")
 
 
 def _float(v):
@@ -54,9 +46,30 @@ def _float(v):
     return float(s)
 
 
-def _read_tsv(path: Path):
-    with path.open(encoding="utf-8") as handle:
-        return list(csv.DictReader(handle, delimiter="\t"))
+def _read_tsv(path: Path, required=()):
+    with path.open(encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        missing = set(required) - set(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f"{path} lacks required columns {sorted(missing)}")
+        return list(reader)
+
+
+def _comparison(base: Path):
+    """Use the recorded analysis settings even if the project YAML later changed."""
+    path = base / "summary.tsv"
+    rows = _read_tsv(path) if path.exists() else []
+    fields = ("factor", "numerator", "denominator", "lfc_source", "gene_padj_cutoff", "min_abs_log2fc")
+    metadata = dict.fromkeys(fields, "")
+    if rows and "contrast_id" in rows[0]:
+        if any(row["contrast_id"] != base.name for row in rows):
+            raise ValueError(f"Contrast ID does not match its directory in {path}")
+        for key in fields:
+            values = {row.get(key) for row in rows}
+            if len(values) != 1 or not rows[0].get(key):
+                raise ValueError(f"Inconsistent or missing {key} in {path}")
+            metadata[key] = rows[0][key]
+    return metadata
 
 
 @dataclass
@@ -104,14 +117,28 @@ class PathwayTables:
     def __init__(self, source: str, contrast: str, root: Path = DATA_ROOT):
         self.source = source
         self.contrast = contrast
-        self.subtitle = TIMEPOINT.get(contrast, contrast)
         base = root / source / contrast
-        self.gene_ko = _read_tsv(base / "gene_ko.tsv")
-        self.pathway_genes = _read_tsv(base / "pathway_genes.tsv")
+        self.metadata = _comparison(base)
+        self.subtitle = contrast
+        self.nonsignificant_reason = "no mapped gene marked significant in pathway_genes.tsv"
+        if self.metadata["numerator"]:
+            self.subtitle = "{numerator} vs {denominator} ({factor})".format(**self.metadata)
+            self.nonsignificant_reason = (
+                "no mapped gene passed padj < {gene_padj_cutoff} and |{lfc_source} log2FC| >= {min_abs_log2fc}"
+            ).format(**self.metadata)
+        self.gene_ko = _read_tsv(base / "gene_ko.tsv", ("Pathway", "gene_id", "KO", "log2FoldChange"))
+        self.pathway_genes = _read_tsv(base / "pathway_genes.tsv", ("Pathway", "gene_id", "significant"))
         self.ann = {}
         for row in self.pathway_genes:
             key = (row["Pathway"], row["gene_id"])
+            if key in self.ann:
+                raise ValueError(f"Duplicate pathway/gene pair {key} in {base}/pathway_genes.tsv")
+            row["significant"] = _bool(row["significant"])
             self.ann[key] = row
+        for row in self.gene_ko:
+            key = (row["Pathway"], row["gene_id"])
+            if key not in self.ann:
+                raise ValueError(f"Missing pathway/gene pair {key} in {base}/pathway_genes.tsv")
 
     def hits(self, pathway: str, kos: list[str] | tuple[str, ...],
              include=None, exclude=None) -> tuple[list[GeneHit], list[str]]:
@@ -122,7 +149,7 @@ class PathwayTables:
         for row in self.gene_ko:
             if row["Pathway"] != pathway or row["KO"] not in want:
                 continue
-            ann = self.ann.get((row["Pathway"], row["gene_id"]), {})
+            ann = self.ann[(row["Pathway"], row["gene_id"])]
             symbol = ann.get("SYMBOL") or ""
             genename = ann.get("GENENAME") or ""
             text = f"{symbol} {genename}".lower()
@@ -133,21 +160,16 @@ class PathwayTables:
                 dropped.append(f"{row['gene_id']} ({symbol or 'no-symbol'}: failed include filter)")
                 continue
             lfc = _float(row["log2FoldChange"])
-            if lfc is None:
-                dropped.append(f"{row['gene_id']}: missing log2FC")
+            if lfc is None or not math.isfinite(lfc):
+                dropped.append(f"{row['gene_id']}: missing or non-finite log2FC")
                 continue
             padj = _float(ann.get("padj") or row.get("padj"))
-            # Use the table's own significant flag (padj < 0.05 and |log2FC| >= 1).
-            if "significant" in ann:
-                sig = _bool(ann["significant"])
-            else:
-                sig = padj is not None and padj < 0.05 and abs(lfc) >= 1
             kept.append(GeneHit(
                 gene_id=row["gene_id"],
                 ko=row["KO"],
                 lfc=lfc,
                 padj=padj,
-                significant=sig,
+                significant=ann["significant"],
                 symbol=symbol,
                 genename=genename,
             ))
@@ -185,7 +207,7 @@ def aggregate(table: PathwayTables, pathway: str, name: str, kos,
     hits, dropped = table.hits(pathway, kos, include=include, exclude=exclude)
     st = EnzymeStatus(name=name, kos=tuple(kos), dropped=dropped)
     if not hits:
-        st.reason_gray = "not detected in this contrast / pathway table"
+        st.reason_gray = "no mapped gene with finite log2FC in this pathway table after filtering"
         return st
     lfcs = [h.lfc for h in hits]
     sig = [h for h in hits if h.significant]
@@ -203,7 +225,7 @@ def aggregate(table: PathwayTables, pathway: str, name: str, kos,
     # Gray dashed if the enzyme is not differentially expressed (no significant gene).
     if st.n_sig == 0:
         st.lfc = None
-        st.reason_gray = "detected but not differentially expressed (padj < 0.05 and |log2FC| >= 1)"
+        st.reason_gray = table.nonsignificant_reason
     else:
         st.lfc = st.mean_all
         st.reason_gray = ""

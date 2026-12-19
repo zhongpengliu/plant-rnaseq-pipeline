@@ -1,4 +1,4 @@
-"""在已安装的 workflow 环境中运行。测试使用临时样本表和空 FASTQ，只执行元数据生成与 Snakemake 预运行。"""
+"""Standalone launcher regression tests with temporary projects."""
 from pathlib import Path
 import subprocess
 import tempfile

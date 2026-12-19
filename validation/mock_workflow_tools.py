@@ -16,6 +16,10 @@ import sys
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 
+# Run the design check for real, outside the simulated analysis-tool log.
+if tool == "Rscript" and any(Path(arg).name == "check_design.R" for arg in args):
+    os.execv(os.environ["REAL_RSCRIPT"], [os.environ["REAL_RSCRIPT"], *args])
+
 # 每次实际执行的命令另存一行；调度测试据此判断配置变更是否真的重跑。
 # 这些记录不供正式运行使用，也不把替身产生的结果当成科学实测。
 if os.environ.get("MOCK_TOOL_LOG"):
@@ -117,15 +121,7 @@ def mock_gffread():
         write(value("-o"), "".join(result))
 
 
-if tool == "micromamba":
-    if os.environ.get("MOCK_MAMBA_LOG"):
-        with open(os.environ["MOCK_MAMBA_LOG"], "a") as handle:
-            handle.write(json.dumps(args) + "\n")
-    if args[0] != "run" or args[1] != "-p":
-        raise SystemExit("Mock supports micromamba run -p only")
-    os.environ["MOCK_ENV"] = Path(args[2]).name
-    os.execvp(args[3], args[3:])
-elif tool == "fastqc":
+if tool == "fastqc":
     assert 1 <= int(value("--threads")) <= 2
     folder = Path(value("--outdir"))
     phase = folder.name
@@ -223,9 +219,9 @@ elif tool == "featureCounts":
               "\t".join(["100"] * len(bamfiles)) + "\nUnassigned_NoFeatures\t" + "\t".join(["0"] * len(bamfiles)) + "\n")
 elif tool == "emapper.py":
     if "--version" in args:
-        print("emapper-" + ("3.0.0-beta6" if os.environ.get("MOCK_ENV") == "rnaseq-eggnog7-mapper" else "2.1.15") + " (mock)")
+        print("emapper-" + ("3.0.0-beta6" if os.environ.get("MOCK_ENV") == "eggnog7" else "2.1.15") + " (mock)")
     else:
-        if os.environ.get("MOCK_ENV") == "rnaseq-eggnog7-mapper":
+        if os.environ.get("MOCK_ENV") == "eggnog7":
             data = Path(value("--data_dir"))
             # 实际规则必须复制完整配套数据库到本地，且不能混传另一搜索器参数。
             assert "scratch7" in str(data)
@@ -248,7 +244,7 @@ elif tool == "emapper.py":
             write(folder / (prefix + ".emapper." + suffix), "# simulated\ngene1\t1000.p1\n")
 elif tool == "diamond":
     if args[0] == "version":
-        version = "2.0.15" if os.environ.get("MOCK_ENV") == "rnaseq-eggnog5" else "2.1.16"
+        version = "2.0.15" if os.environ.get("MOCK_ENV") == "eggnog5" else "2.1.16"
         print("diamond version " + version + " (mock)")
     elif args[0] == "blastp":
         write(value("-o"), "gene1\t1000.p1\t90.0\t3\t0\t0\t1\t3\t1\t3\t1e-10\t50\n" +

@@ -1,22 +1,16 @@
 # Layout and annotation uncertainties
 
-Publication figures are simplified, self-drawn schemes (approved flavonoid template style), not official KEGG basemaps. Topology follows standard plant biochemistry. Items below are simplifications or annotation limits, not invented reactions or invented log2FC values.
+These simplified schematics illustrate selected steps of plant biochemistry. Colour indicates a summary of gene expression, which cannot establish enzyme activity or metabolic flux.
 
-## Time points
-Default subtitle convention for contrast IDs named `LL_*_vs_NL_*`:
-- LL_1 vs NL_1 = 30 days
-- LL_2 vs NL_2 = 45 days
-- LL_3 vs NL_3 = 60 days
-The old 15 vs 30 day conflict was not reopened.
-
-## Aggregation (all pathways)
-Colour = unweighted mean log2FC of every unique gene mapped to that enzyme's KO set in the contrast's `gene_ko.tsv` / `pathway_genes.tsv` (after include/exclude annotation filters). `ko_log2fc.tsv` representative-gene LFC was not used.
-A box is grey dashed if no mapped gene is significant (padj < 0.05 and |log2FC| >= 1), including enzymes with detected but non-DE genes and enzymes absent from the contrast table ("not detected").
-If significant isoforms have opposite signs, the box is still coloured with the all-gene mean, marked "*", and listed in `mixed_direction_enzymes.tsv`.
+## Contrast and aggregation
+The comparison comes from the project. A number in a contrast ID does not establish the elapsed time or its units.
+Colour shows the unweighted mean log2FC of every unique gene mapped to the enzyme's KO set after annotation filters. The representative gene in `ko_log2fc.tsv` does not enter this calculation separately.
+A box is grey dashed when the input tables contain no significant gene for that enzyme. A pathway absent from the tables may have been excluded during pathway selection.
+If significant genes have opposite signs, the box retains the all-gene mean and carries an asterisk. See `mixed_direction_enzymes.tsv` for details.
 
 ## ko00941 Flavonoid biosynthesis
-Layout matches the approved template. UFGT is drawn (template-locked) but is not present in the ko00941 table (glycosyltransferases live in ko00942), so it is grey / not detected.
-C4H, HCT, CCoAOMT and CHS-like enzymes are present in the table and recorded in `flavonoid_side_enzymes_not_drawn.tsv`; they are not placed on the locked main chain.
+UFGT is drawn for context. Its annotation may appear only under ko00942.
+See `flavonoid_side_enzymes_not_drawn.tsv` for annotations of C4H, HCT, CCoAOMT and CHS-like enzymes outside the main chain.
 
 ## ko00942 Anthocyanin biosynthesis
 Simplified downstream glycosylation: pelargonidin, cyanidin and delphinidin all feed a shared 3GT step, then 3GGT, then a generic UGT to "further glycosylated anthocyanins". Species-specific decorations (acylations, other sugar positions) are not expanded.
@@ -29,8 +23,8 @@ RPI genes were filtered to drop RPS3a contamination of K01807; plastid GAPDH (GA
 
 ## ko00906 Carotenoid biosynthesis
 LCYE is drawn on lycopene → δ-carotene (not β-carotene → α-carotene). The α-branch is δ-carotene --LCYB--> α-carotene --LUT1--> lutein.
-LCYB (K06443 only; CCS K14593/K14594 not labelled as LCYB) was not detected in the eggNOG5 LL_2 ko00906 table, so both LCYB boxes are grey.
-NSY (neoxanthin synthase) has no confident enzyme assignment in the tables; the step is labelled "NSY not assigned" without a colour box.
+Both LCYB boxes use K06443. The calculation excludes CCS K14593/K14594.
+The schematic leaves NSY (neoxanthin synthase) unassigned.
 The xanthophyll cycle is drawn as zeaxanthin ⇄ violaxanthin (ZEP / VDE); antheraxanthin is omitted.
 ABA-aldehyde is used as the AAO3 intermediate name (also called ABA xanthoxin / abscisic aldehyde).
 Generic UGT annotations were kept off this chain.
@@ -44,7 +38,6 @@ The heme branch stops at biliverdin (HO).
 
 ## ko00195 Photosynthesis
 Linear electron transport is drawn as PSII → Cyt b6f → PSI → Fd → FNR, with ATP synthase as a separate complex. Plastocyanin (PC) is shown under Cyt b6f rather than on the b6f–PSI arrow because the inter-complex gap is too narrow for a box; PC is still the soluble carrier between them.
-PetB, PetD, PsaA and PsaC were not detected in the eggNOG5 LL_2 table (grey / not detected). Most other subunits were detected but not DE.
 
 ## ko00196 Antenna proteins
 Genes whose symbol clearly names a different drawn LHC subunit were excluded from that KO's mean (e.g. LHCA4-named genes were removed from the K08908 / LHCA2 box).
@@ -61,7 +54,6 @@ Mitochondrial proteins are drawn in the Organelle 70S panels together with untag
 Free ubiquitin (no "ribosomal" fusion wording) was excluded; UBI3 / ubiquitin-40S fusions are kept in cytosolic 40S.
 Many genes are annotated only as "ribosomal protein" or "60S ribosomal protein" with no subunit number; those boxes are labelled with the KEGG KO id (e.g. K02866). KO ids were not guessed into RPL/RPS names.
 The same short label (e.g. L5, S6, L21) can appear in more than one compartment when different genes carry the same brief name.
-eggNOG7 has fewer assigned ribosome boxes than eggNOG5 (annotation depth), in a separate directory.
 
 ## ko04075 Plant hormone signal transduction
 Each hormone is a single KEGG-style cascade row (receptor → repressors/TFs → early response genes). Cross-talk, phosphorylation, and protein turnover are not drawn. Multi-gene families (AUX/IAA, SAUR, GH3, SnRK2, etc.) are coloured with the all-gene mean; several are mixed-sign and marked "*".

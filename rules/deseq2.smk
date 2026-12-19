@@ -11,6 +11,7 @@ rule differential_expression:
         samples=config["samples"],
         contrasts=config["contrasts"],
         code=str(ROOT / "scripts/run_deseq2.R"),
+        design_lib=str(ROOT / "scripts/lib/design.R"),
         lib=str(ROOT / "scripts/lib/common.R")
     output:
         counts="results/de/normalized_counts.tsv",
@@ -32,6 +33,7 @@ rule differential_expression:
         # 全部输入样本一次建模；比较方向从 contrasts.tsv 逐行读取。
         {RUN_R} \
             Rscript {ROOT:q}/scripts/run_deseq2.R \
+            --config {config[_config_path]:q} \
             --counts results/quanti/genes.counts.tsv \
             --samples {config[samples]:q} \
             --contrasts {config[contrasts]:q} \

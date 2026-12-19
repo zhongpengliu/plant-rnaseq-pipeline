@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""WGCNA module networks, version 4: concentric-ring layout.
-
-Official v22 entry: plot already-exported Cytoscape tables into
-results/wgcna/cytoscape_figures/. Scientific export parameters are not
-changed. The original cytoscape/{module}/block_001 tables are read-only.
-"""
+"""Concentric WGCNA module figures from indexed Cytoscape exports."""
 from __future__ import annotations
 
 import argparse
+import csv
+import re
+import hashlib
 import math
 import shutil
 from pathlib import Path
@@ -18,12 +16,10 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 from matplotlib import font_manager
-from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgb
+from matplotlib.colors import LinearSegmentedColormap, is_color_like, to_hex, to_rgb
 from matplotlib.collections import LineCollection
 from matplotlib.patches import Circle, Ellipse, FancyBboxPatch
 from PIL import Image, ImageDraw, ImageFont
-
-MODULES = ["tan", "green", "darkolivegreen", "lightcyan", "skyblue3", "darkgrey"]
 
 MODULE_HEX = {
     "tan": "#C4A574",
@@ -39,9 +35,6 @@ FIG_DIR = Path(".")
 FONT_DIR = Path(".")
 FONT_REG = FONT_DIR / "texgyretermes-regular.otf"
 FONT_BOLD = FONT_DIR / "texgyretermes-bold.otf"
-FONT_CJK = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
-FONT_CJK_BOLD = Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc")
-
 DPI = 300
 FIGSIZE = 8.8
 MAX_EDGES = 6000
@@ -110,7 +103,8 @@ def setup_fonts() -> None:
     plt.rcParams.update({
         "font.family": "TeX Gyre Termes",
         "axes.unicode_minus": False,
-        "pdf.fonttype": 42,
+        # The bundled OpenType fonts have CFF outlines, not TrueType glyphs.
+        "pdf.fonttype": 3,
         "ps.fonttype": 42,
         "savefig.bbox": "standard",
         "figure.facecolor": "white",
@@ -119,31 +113,73 @@ def setup_fonts() -> None:
     })
 
 
-def load_module(module: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    base = EXPORT_DIR / module / "block_001"
-    nodes = pd.read_csv(base / "nodes.tsv", sep="\t")
-    edges = pd.read_csv(base / "edges.tsv", sep="\t")
-    nodes["gene_id"] = nodes["nodeName"].astype(str)
-    nodes["abs_kME"] = nodes["kME"].astype(float).abs()
-    nodes = nodes.sort_values(
-        ["abs_kME", "gene_id"], ascending=[False, True], kind="mergesort"
-    ).reset_index(drop=True)
+def read_table(path: Path) -> pd.DataFrame:
+    # Gene IDs can include leading zeroes or the literal string NA.
+    return pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False, quoting=csv.QUOTE_NONE)
+
+
+def read_index(directory: Path) -> dict[str, list[tuple[Path, int, int]]]:
+    blocks = {}
+    index = read_table(directory / "index.tsv")
+    if index.empty or index.duplicated(["module", "block_id"]).any():
+        raise ValueError("Cytoscape index is empty or contains duplicate blocks")
+    for row in index.itertuples(index=False):
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]*", row.module) or int(row.block_id) <= 0:
+            raise ValueError("Invalid module or block ID")
+        folder = Path(row.module) / f"block_{int(row.block_id):03d}"
+        if (Path(row.node_file) != folder / "nodes.tsv" or
+                Path(row.edge_file) != folder / "edges.tsv"):
+            raise ValueError(f"Unexpected paths for {folder}")
+        blocks.setdefault(row.module, []).append((directory / folder, int(row.genes), int(row.edges)))
+    return blocks
+
+
+def load_module(module, blocks):
+    all_nodes, all_edges = [], []
+    for folder, n, e in blocks:
+        nodes = read_table(folder / "nodes.tsv")
+        edges = read_table(folder / "edges.tsv")
+        if len(nodes) != n or n <= 0 or len(edges) != e:
+            raise ValueError(f"Index counts disagree with {folder}")
+        if (not nodes["nodeName"].equals(nodes["gene_id"]) or (nodes["gene_id"] == "").any()
+                or not nodes["module"].eq(module).all()
+                or not nodes["block_id"].astype(int).eq(int(folder.name.split("_")[1])).all()):
+            raise ValueError(f"Inconsistent node identities in {folder}")
+        if not (edges.fromNode.isin(nodes.gene_id) & edges.toNode.isin(nodes.gene_id)).all():
+            raise ValueError(f"Unknown or cross-block edge in {folder}")
+        all_nodes.append(nodes)
+        all_edges.append(edges)
+
+    nodes = pd.concat(all_nodes, ignore_index=True)
+    edges = pd.concat(all_edges, ignore_index=True)
+    nodes["kME"] = pd.to_numeric(nodes["kME"])
+    edges["weight"] = pd.to_numeric(edges["weight"])
+    if (nodes["gene_id"].duplicated().any() or not np.isfinite(nodes["kME"]).all()
+            or not np.isfinite(edges["weight"]).all()):
+        raise ValueError(f"Duplicate gene IDs or invalid weights in {module}")
+    nodes["abs_kME"] = nodes["kME"].abs()
+    nodes = nodes.sort_values(["abs_kME", "gene_id"], ascending=[False, True]).reset_index(drop=True)
     return nodes, edges
 
 
 def assign_rings(nodes: pd.DataFrame) -> tuple[pd.DataFrame, list[int]]:
     n = len(nodes)
-    if n not in RING_PLAN:
-        rest = n - 19
-        n_outer = min(110, max(rest - 70, int(round(rest * 0.58))))
-        n_mid = rest - n_outer
-        n_mid_inner = min(24, max(18, n_mid // 3))
-        n_mid = n_mid - n_mid_inner
-        plan = [1, 6, 12, n_mid_inner, n_mid, n_outer]
-        if sum(plan) != n or min(plan) <= 0:
-            raise ValueError(f"Cannot build ring plan for n={n}")
-    else:
+    if n in RING_PLAN:
         plan = list(RING_PLAN[n])
+    elif n >= 40:
+        remaining = n - 19
+        middle = round(remaining * 0.28)
+        inner = round(remaining * 0.16)
+        plan = [1, 6, 12, inner, middle, remaining - inner - middle]
+    else:
+        # Pack smaller modules from the centre out, including a single isolate.
+        remaining = n
+        plan = []
+        for capacity in (1, 6, 12, 24, 48, n):
+            count = min(capacity, remaining)
+            if count:
+                plan.append(count)
+            remaining -= count
     if sum(plan) != n:
         raise ValueError(f"Ring plan {plan} does not sum to {n}")
 
@@ -182,7 +218,9 @@ def assign_rings(nodes: pd.DataFrame) -> tuple[pd.DataFrame, list[int]]:
 def concentric_positions(tbl: pd.DataFrame, plan: list[int]) -> pd.DataFrame:
     """Place nodes on preset concentric radii that fill the unit disk."""
     n_rings = len(plan)
-    if n_rings in RING_RADII:
+    if n_rings == 1:
+        radii = [0.0]
+    elif n_rings in RING_RADII:
         radii = list(RING_RADII[n_rings])
     else:
         radii = [0.0] + [i / (n_rings - 1) for i in range(1, n_rings)]
@@ -281,7 +319,11 @@ def radial_text(ax, x, y, text, font, color="#1A1A1A", zorder=10):
 
 
 def plot_module(module: str, nodes: pd.DataFrame, edges: pd.DataFrame, out_dir: Path) -> dict:
-    base = MODULE_HEX[module]
+    base = MODULE_HEX.get(module, module)
+    if not is_color_like(base):
+        # Some R colours (e.g. lavenderblush3) have no matplotlib equivalent.
+        hue = int.from_bytes(hashlib.sha256(module.encode()).digest()[:2], "big") / 65536
+        base = to_hex(colorsys.hsv_to_rgb(hue, 0.55, 0.75))
     cmap = module_cmap(base)
     dark = shade(base, 1.20, 0.32)
     ids = set(nodes["gene_id"])
@@ -292,7 +334,7 @@ def plot_module(module: str, nodes: pd.DataFrame, edges: pd.DataFrame, out_dir: 
     edges_out = out_dir / "edges_for_plot.tsv"
     # Keep a stable column set for reuse.
     cols_n = [
-        "gene_id", "kME", "abs_kME", "kME_t", "band", "ring", "ring_slot",
+        "gene_id", "block_id", "kME", "abs_kME", "kME_t", "band", "ring", "ring_slot",
         "ring_n", "x", "y", "r_node", "ring_radius",
     ]
     nodes[cols_n].to_csv(nodes_out, sep="\t", index=False)
@@ -304,7 +346,7 @@ def plot_module(module: str, nodes: pd.DataFrame, edges: pd.DataFrame, out_dir: 
     ax.axis("off")
 
     # Pale circular wash under the disk of nodes (slightly past the outer ring).
-    wash_r = 1.0 + float(nodes.loc[nodes["band"] == "outer", "r_node"].max()) + 0.03
+    wash_r = 1.0 + float(nodes.loc[nodes["ring"] == nodes["ring"].max(), "r_node"].max()) + 0.03
     wash = Ellipse(
         (0.0, 0.0), 2 * wash_r, 2 * wash_r,
         facecolor=base, edgecolor="none", alpha=0.055, zorder=0,
@@ -433,6 +475,7 @@ def plot_module(module: str, nodes: pd.DataFrame, edges: pd.DataFrame, out_dir: 
     plan = [int((nodes["ring"] == k).sum()) for k in sorted(nodes["ring"].unique())]
     return {
         "module": module,
+        "n_blocks": int(nodes.block_id.nunique()),
         "n_nodes": int(len(nodes)),
         "n_edges": int(len(eplot)),
         "n_labels": int(len(nodes)),
@@ -455,129 +498,38 @@ def plot_module(module: str, nodes: pd.DataFrame, edges: pd.DataFrame, out_dir: 
 
 
 def make_collage(fig_dir: Path, modules: list[str]) -> Path:
-    images = []
-    for m in modules:
-        im = Image.open(fig_dir / m / f"{m}_network.png").convert("RGB")
-        images.append(im)
-    w, h = images[0].size
-    # Downscale each cell slightly so the collage stays manageable, still sharp.
-    # Keep native resolution and tile 2x3 — 3*w may be huge (~7900 px).
-    # Scale cells to 1400 px wide.
-    cell_w = 1400
-    cell_h = int(round(h * cell_w / w))
-    cells = [im.resize((cell_w, cell_h), Image.Resampling.LANCZOS) for im in images]
-    pad = 24
-    header = 90
-    cols, rows = 3, 2
-    W = cols * cell_w + (cols + 1) * pad
-    H = header + rows * cell_h + (rows + 1) * pad
-    canvas = Image.new("RGB", (W, H), "white")
+    cols = min(3, len(modules))
+    rows = math.ceil(len(modules) / cols)
+    side = min(1400, 12000 // rows)
+    pad, header = 24, 90
+    canvas = Image.new("RGB", (cols * (side + pad) + pad, header + rows * (side + pad) + pad), "white")
     draw = ImageDraw.Draw(canvas)
-    # Header in CJK; module names already sit on each panel in Termes.
-    try:
-        font_h = ImageFont.truetype(str(FONT_CJK_BOLD if FONT_CJK_BOLD.is_file() else FONT_CJK), 36)
-    except Exception:
-        font_h = ImageFont.load_default()
-    title = "六个模块的共表达网络（第4版）"
-    # Center the title.
-    bbox = draw.textbbox((0, 0), title, font=font_h)
-    tw = bbox[2] - bbox[0]
-    draw.text(((W - tw) / 2, 24), title, fill="#222222", font=font_h)
-    for i, im in enumerate(cells):
+    title = f"WGCNA  |  {len(modules)} module{'s' if len(modules) > 1 else ''}"
+    draw.text((canvas.width / 2, header / 2), title, fill="#222222", anchor="mm",
+              font=ImageFont.truetype(str(FONT_BOLD), 46))
+    for i, module in enumerate(modules):
         r, c = divmod(i, cols)
-        x = pad + c * (cell_w + pad)
-        y = header + pad + r * (cell_h + pad)
-        canvas.paste(im, (x, y))
-    out = fig_dir / "六模块对照.png"
+        with Image.open(fig_dir / module / f"{module}_network.png") as panel:
+            panel.thumbnail((side, side), Image.Resampling.LANCZOS)
+            canvas.paste(panel, (pad + c * (side + pad), header + pad + r * (side + pad)))
+    out = fig_dir / "modules.png"
     canvas.save(out, "PNG", dpi=(300, 300))
     return out
 
 
 def write_readme(fig_dir: Path, rows: list[dict]) -> None:
-    font_reg = FONT_REG.name
-    font_bold = FONT_BOLD.name
     lines = [
-        "# WGCNA 模块网络图（第4版）",
-        "",
-        "本目录为第4版出图结果。只使用已经导出的 Cytoscape 节点/边表绘图，没有改分析流程、没有重跑 WGCNA、没有改科学参数，也没有覆盖第1–3版图或原始 `cytoscape/{module}/block_001` 表。",
-        "",
-        "## 版式",
-        "",
-        "按用户提供的多层同心环参考图学习**结构**（不抄参考图的红–橙色带，也不使用其中的基因名）：",
-        "",
-        "- 全部节点收在一个圆盘内，按 |kME| 从高到低分成内核、中圈、外圈，等角度紧密排布，不用力导向。",
-        "- 内核为经典密铺：中心 1 个最大最深的枢纽，其外 6 个、再外 12 个（共 19 个，落在建议的 12–20 个范围内），避免中心出现空洞。内核之外再设次中圈、中圈，把圆盘铺满，避免只剩一圈中点而中间空出一圈“护城河”。",
-        "- 中圈中等大小与深度；其余基因在最外圈，更小、更浅。",
-        "- 几乎全部节点都有标签，使用原始基因 ID。内核短字号写在节点上；中圈、外圈标签在节点外侧沿径向排列，形成干净的字幕圈，不用长引线。",
-        "- 边为节点之间权重最高的一批 TOM 边（目标约 4000–8000 条），极细、浅灰、半透明直线，追求丝绒质感，而不是第2、3版的稀疏上限。",
-        "- 白底，加上模块浅色圆形晕底。标题仅为模块名。图例只保留极简的 high / low |kME| 三点示意。",
-        "",
-        "## 颜色与字体",
-        "",
-        "节点颜色与浅色晕底沿用第2、3版的模块本色（green 已降饱和，lightcyan 已加深），深浅和面积随该模块内 |kME| 变化：中心最深最大，外圈更浅更小。不使用参考图的红–橙渐变，也不使用 viridis。",
-        "",
-        "模块本色：",
-        "",
-        "| 模块 | 颜色 |",
-        "| --- | --- |",
-        "| tan | `#C4A574` |",
-        "| green | `#3B8C4A` |",
-        "| darkolivegreen | `#556B2F` |",
-        "| lightcyan | `#4F9EA8` |",
-        "| skyblue3 | `#5B94BF` |",
-        "| darkgrey | `#5E5E5E` |",
-        "",
-        f"本环境没有正版 Times New Roman，也无法安装 `ttf-mscorefonts-installer`（box 无 apt 写权限）。按约定改用度量接近的 Times 兼容体 **TeX Gyre Termes**（GUST 官方发布，Times 风格）。",
-        "",
-        f"- 正体：`fonts/{font_reg}`（源文件 `/workspace/wgcna_78027/fonts/{font_reg}`，来自 https://www.gust.org.pl/projects/e-foundry/tex-gyre/termes/qtm2.004otf.zip）",
-        f"- 粗体：`fonts/{font_bold}`",
-        "- PDF 使用 `pdf.fonttype = 42` 嵌入字体。",
-        "",
-        "## 基因与边",
-        "",
-        "六个模块不变。每个模块使用已导出的全部基因（多为 |kME| 最高的 200 个；skyblue3 为全部 167 个），没有另选，也没有退回 20 或 50 个。边在这些节点之间按 TOM 权重从高到低截取，目标 6000 条（不足则全用）。",
-        "",
-        "## 各模块出图统计",
-        "",
-        "| 模块 | 节点 | 边 | 标签 | 分圈（中心+内核内环+内核外环+中圈+外圈） | 内核 | 中圈 | 外圈 | \\|kME\\| 范围 | PNG |",
-        "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- |",
+        "# WGCNA 模块网络", "",
+        "图中节点来自 Cytoscape 导出索引列出的所有选定分块，按模块内 |kME| 由中心向外排列。",
+        f"每个模块最多显示权重最高的 {MAX_EDGES} 条已导出 TOM 边。不同分块之间没有计算 TOM，缺边不能解释为零相关。",
+        "配色区分模块，深浅表示相对 |kME|。字体使用 TeX Gyre Termes。", "",
+        "| 模块 | 分块 | 节点 | 已导出边 | 入图边 |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
     for r in rows:
-        lines.append(
-            f"| {r['module']} | {r['n_nodes']} | {r['n_edges']} | {r['n_labels']} "
-            f"| {r['ring_plan_str']} | {r['kernel']} | {r['mid_inner']} | {r['middle']} | {r['outer']} "
-            f"| {r['abs_kME_min']:.3f}–{r['abs_kME_max']:.3f} | {r['png_w']}×{r['png_h']} |"
-        )
-    lines += [
-        "",
-        "## 文件说明",
-        "",
-        "- `{模块}/{模块}_network.png`、`{模块}/{模块}_network.pdf`：主图。",
-        "- `{模块}/nodes_for_plot.tsv`、`{模块}/edges_for_plot.tsv`：本版实际入图的节点与边（不改原始导出表）。",
-        "- `六模块对照.png`：六模块一页对照。",
-        "- `plot_summary.tsv`：统计表。",
-        "- `plot_module_networks_v4.py`：本版绘图脚本。",
-        "- `fonts/`：本版实际使用的 TeX Gyre Termes 字体文件。",
-        "",
-        "## 路径",
-        "",
-        "- 本图目录：本 README 所在目录（流程默认为 `results/wgcna/cytoscape_figures/`）。",
-        "- 导出表源：对应项目的 `results/wgcna/cytoscape/`。本脚本只读该目录，不覆盖导出表。",
-        "",
-        "若以后更换 `top_genes` 等导出参数，应重新导出并另存归档（例如 `cytoscape_release_v2/`），不要覆盖已确认的 `cytoscape_release_v1/`。",
-        "",
-    ]
-    (fig_dir / "README.md").write_text("\n".join(lines), encoding="utf-8")
-
-
-def discover_modules(export_dir: Path) -> list[str]:
-    found = []
-    for child in sorted(export_dir.iterdir()):
-        if child.is_dir() and (child / "block_001" / "nodes.tsv").is_file() and (child / "block_001" / "edges.tsv").is_file():
-            found.append(child.name)
-    if not found:
-        raise FileNotFoundError(f"在 {export_dir} 下没有找到 */block_001/nodes.tsv 与 edges.tsv")
-    return found
+        lines.append(f"| {r['module']} | {r['n_blocks']} | {r['n_nodes']} | {r['n_exported_edges']} | {r['n_edges']} |")
+    lines += ["", "总览见 modules.png。各模块目录包含 PDF、PNG 和绘图使用的节点与边表。"]
+    (fig_dir / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def parse_args() -> argparse.Namespace:
@@ -586,7 +538,7 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="根据已导出的 Cytoscape 表绘制同心环网络图（第4版版式）。不修改导出表或科学参数。"
     )
-    p.add_argument("--export-dir", required=True, help="Cytoscape 导出目录（含各模块 block_001 表）")
+    p.add_argument("--export-dir", required=True, help="Cytoscape 导出目录（含 index.tsv 和分块节点、边表）")
     p.add_argument("--out-dir", required=True, help="作图输出目录，例如 results/wgcna/cytoscape_figures")
     p.add_argument("--font-dir", default=str(default_fonts), help="TeX Gyre Termes 字体目录")
     p.add_argument(
@@ -598,7 +550,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    global EXPORT_DIR, FIG_DIR, FONT_DIR, FONT_REG, FONT_BOLD, MODULES
+    global EXPORT_DIR, FIG_DIR, FONT_DIR, FONT_REG, FONT_BOLD
     args = parse_args()
     EXPORT_DIR = Path(args.export_dir).expanduser().resolve()
     FIG_DIR = Path(args.out_dir).expanduser().resolve()
@@ -608,14 +560,15 @@ def main() -> None:
     if not EXPORT_DIR.is_dir():
         raise FileNotFoundError(f"找不到导出目录：{EXPORT_DIR}")
     requested = [m.strip() for m in args.modules.split(",") if m.strip()]
-    available = discover_modules(EXPORT_DIR)
+    blocks = read_index(EXPORT_DIR)
+    available = list(blocks)
     if requested:
         missing = [m for m in requested if m not in available]
         if missing:
             raise FileNotFoundError(f"导出目录中缺少模块：{missing}；已有：{available}")
-        MODULES = requested
+        modules = requested
     else:
-        MODULES = available
+        modules = available
 
     setup_fonts()
     fig_dir = FIG_DIR
@@ -628,8 +581,8 @@ def main() -> None:
             shutil.copy2(p, target)
 
     rows = []
-    for module in MODULES:
-        nodes_raw, edges = load_module(module)
+    for module in modules:
+        nodes_raw, edges = load_module(module, blocks[module])
         nodes, plan = assign_rings(nodes_raw)
         nodes = concentric_positions(nodes, plan)
         out_dir = fig_dir / module
@@ -644,7 +597,7 @@ def main() -> None:
 
     summary = pd.DataFrame(rows)
     summary.to_csv(fig_dir / "plot_summary.tsv", sep="\t", index=False)
-    collage = make_collage(fig_dir, MODULES)
+    collage = make_collage(fig_dir, modules)
     print(f"collage: {collage}", flush=True)
     write_readme(fig_dir, rows)
     src = Path(__file__).resolve()

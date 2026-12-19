@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # DESeq2 与 TMM 均对照独立书中流程（真实 DESeq2 / edgeR，不使用旧运行脚本）。
 # 计数及 TMM 过滤规则变化，不要求新旧模板数值一致；不安装软件。
-# Rscript quant_de_regression.R --lib /private/tmp/rnaseq-singlefile-r-lib
+# Rscript validation/quant_de_regression.R
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   opt <- list()
@@ -44,7 +44,8 @@ main <- function() {
     }
     compared <<- compared + 1L
   }
-  fixture <- function(label, samples, contrasts, design, seed) {
+  fixture <- function(label, samples, contrasts, design, seed, continuous = character(),
+                      primary = character(), shrink = FALSE) {
     folder <- file.path(work, label)
     dir.create(folder)
     set.seed(seed)
@@ -74,6 +75,10 @@ main <- function() {
     write_tsv(contrasts, contrasts_path)
     arguments <- c("--counts", counts_path, "--samples", samples_path, "--contrasts", contrasts_path,
                     "--design", design, "--alpha", ".05", "--threads", "1")
+    config_path <- file.path(folder, "config.yaml")
+    yaml::write_yaml(list(differential_expression = list(continuous = as.list(continuous),
+      primary_comparisons = as.list(primary), min_abs_log2fc = 1.2)), config_path)
+    arguments <- c(arguments, "--config", config_path, "--lfc-shrink", as.character(shrink))
     new_out <- file.path(folder, "new_de")
     run_new("run_deseq2.R", c(arguments, "--outdir", new_out), file.path(folder, "new_de.log"))
     run_new("plot_deseq2.R", c("--model", file.path(new_out, "deseq2_dataset.rds"), "--outdir", new_out),
@@ -85,7 +90,7 @@ main <- function() {
     reference_samples <- samples
     rownames(reference_samples) <- reference_samples$sample_id
     formula <- as.formula(design)
-    for (variable in all.vars(formula)) {
+    for (variable in setdiff(all.vars(formula), continuous)) {
       reference_samples[[variable]] <- factor(reference_samples[[variable]], levels = unique(reference_samples[[variable]]))
     }
     reference_dds <- DESeq2::DESeqDataSetFromMatrix(countData = counts[retained, samples$sample_id, drop = FALSE],
@@ -112,6 +117,15 @@ main <- function() {
     combined <- read_tsv(file.path(new_out, "de_results.tsv"))
     stopifnot(identical(unique(combined$contrast_id), contrasts$contrast_id),
               nrow(combined) == length(retained) * nrow(contrasts))
+    stopifnot(identical(combined$primary, combined$contrast_id %in% primary))
+    included <- combined$primary & is.finite(combined$pvalue)
+    if (any(included)) {
+      near(combined$padj_primary[included], p.adjust(combined$pvalue[included], "BH"), "primary BH")
+      stopifnot(identical(combined$is_DEG_primary[included],
+                          combined$padj_primary[included] < .05 & abs(combined$log2FoldChange[included]) >= 1.2))
+    }
+    stopifnot(all(is.na(combined$padj_primary[!included])),
+              all(is.na(combined$is_DEG_primary[!combined$primary])))
     for (i in seq_len(nrow(contrasts))) {
       contrast <- contrasts[i, , drop = FALSE]
       actual <- read_tsv(file.path(new_out, "contrasts", paste0(contrast$contrast_id, ".tsv")))
@@ -119,6 +133,13 @@ main <- function() {
                                 contrast = c(contrast$factor, contrast$numerator, contrast$denominator), alpha = .05))
       stopifnot(nrow(actual) == length(retained), setequal(actual$gene_id, retained),
                 identical(actual$significant, !is.na(actual$padj) & actual$padj < .05))
+      stopifnot(identical(actual$is_DEG, actual$significant & abs(actual$log2FoldChange) >= 1.2),
+                identical(actual$regulation, ifelse(is.na(actual$padj), "untested",
+                  ifelse(actual$is_DEG, ifelse(actual$log2FoldChange > 0, "up", "down"), "not_DEG"))))
+      if (shrink) {
+        stopifnot(identical(actual$is_DEG_shrunk, actual$significant & abs(actual$log2FoldChange_shrunk) >= 1.2),
+                  any(actual$log2FoldChange != actual$log2FoldChange_shrunk, na.rm = TRUE))
+      }
       near(as.matrix(actual[, names(expected)]), as.matrix(expected[actual$gene_id, ]),
            paste(label, contrast$contrast_id, "independent reference results"))
       joined <- combined[combined$contrast_id == contrast$contrast_id, , drop = FALSE]
@@ -187,7 +208,11 @@ main <- function() {
                         condition = rep(c("control", "treated", "third"), each = 4L), batch = rep(c("b1", "b2"), 6L))
   contrasts <- data.frame(contrast_id = c("T_vs_C", "X_vs_C"), factor = "condition",
                           numerator = c("treated", "third"), denominator = "control")
-  fixture("batch_design", samples, contrasts, "~ batch + condition", 2026101102)
+  fixture("batch_design", samples, contrasts, "~ batch + condition", 2026101102,
+          primary = contrasts$contrast_id)
+  samples$age <- rep(c(1.25, 2.5, 1.75, 1), 3L)
+  fixture("continuous_design", samples, contrasts, "~ batch + age + condition", 2026101104,
+          continuous = "age", primary = "T_vs_C", shrink = TRUE)
   samples <- data.frame(sample_id = paste0("P", 1:8), read1 = "unused", read2 = "unused",
                         condition = rep(c("control", "treated"), each = 4L), subject = rep(paste0("subject", 1:4), 2L))
   contrasts <- data.frame(contrast_id = "T_vs_C", factor = "condition", numerator = "treated", denominator = "control")

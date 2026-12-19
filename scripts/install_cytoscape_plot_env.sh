@@ -9,7 +9,7 @@ TOOLS_PY="$ROOT/.pixi/envs/tools/bin/python"
 
 if [[ ! -x "$TOOLS_PY" ]]; then
     echo "找不到 tools 环境的 Python：$TOOLS_PY" >&2
-    echo "请先按 README 用 .pixi 软链接复用已安装环境（或在新机器上安装 pixi 环境）。本脚本不会改写 .pixi。" >&2
+    echo "请先运行 bash install_envs.sh --only tools --locked。本脚本不会改写 .pixi。" >&2
     exit 1
 fi
 
@@ -19,7 +19,6 @@ if [[ -x "$ENV/bin/python" ]] && "$ENV/bin/python" -c "import matplotlib,pandas,
     exit 0
 fi
 
-rm -rf "$ENV"
 "$TOOLS_PY" -m venv --system-site-packages "$ENV"
 # tools 环境通常没有 pip；优先使用 wheels + ensurepip
 if ! "$ENV/bin/python" -m pip --version >/dev/null 2>&1; then
@@ -35,9 +34,9 @@ fi
 
 opts=(--disable-pip-version-check --no-warn-script-location)
 if [[ -d "$WHEELS" ]] && ls "$WHEELS"/*.whl >/dev/null 2>&1; then
-    "$ENV/bin/python" -m pip install "${opts[@]}" --no-index --find-links="$WHEELS" matplotlib pandas
+    "$ENV/bin/python" -m pip install "${opts[@]}" --no-index --find-links="$WHEELS" matplotlib pandas numpy networkx pillow
 else
-    "$ENV/bin/python" -m pip install "${opts[@]}" matplotlib pandas
+    "$ENV/bin/python" -m pip install "${opts[@]}" matplotlib pandas numpy networkx pillow
 fi
 
 "$ENV/bin/python" -c "import matplotlib,pandas,numpy,networkx,PIL; print('作图环境就绪', '$ENV')"

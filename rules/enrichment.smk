@@ -13,6 +13,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
             library="results/annotations/{eggnog}/orgdb/R_Library",
             kegg="results/annotations/{eggnog}/orgdb/kegg_pathways.tsv",
             dictionary=str(ROOT / "resources/kegg_pathway_names.tsv"),
+            ora=str(ROOT / "scripts/lib/enrichment.R"),
             code=str(ROOT / "scripts/run_enrichment.R"),
             lib=str(ROOT / "scripts/lib/common.R")
         output:
@@ -92,6 +93,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
             library="results/annotations/{eggnog}/orgdb/R_Library",
             kegg="results/annotations/{eggnog}/orgdb/kegg_pathways.tsv",
             dictionary=str(ROOT / "resources/kegg_pathway_names.tsv"),
+            ora=str(ROOT / "scripts/lib/enrichment.R"),
             code=str(ROOT / "scripts/run_intersection_enrichment.R"),
             lib=str(ROOT / "scripts/lib/common.R")
         output:

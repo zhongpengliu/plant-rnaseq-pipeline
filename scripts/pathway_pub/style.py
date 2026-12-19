@@ -87,9 +87,9 @@ EW, EH = 0.98, 0.40   # default enzyme box
 MW, MH = 2.48, 0.46   # default metabolite box
 
 FOOTNOTE = (
-    "Gray dashed boxes: enzyme not detected or not differentially expressed in this contrast."
+    "Gray dashed boxes indicate no significant mapped genes or no data for this pathway."
 )
-MIXED_NOTE = "Asterisk: significant isoforms of this enzyme have opposite log2FC signs; the box is coloured with the mean."
+MIXED_NOTE = "An asterisk marks significant genes with opposite log2FC signs. Colour shows the mean across all mapped genes."
 
 
 def lfc_colors(lfc):
@@ -133,7 +133,7 @@ def add_header(fig, head, title, subtitle, cbar_left=0.62, cbar_width=0.33):
     cb.set_ticks([-2, -1, 0, 1, 2])
     cb.ax.tick_params(labelsize=7, length=2.2, color="#666666", labelcolor=MUTED, pad=1.5)
     cb.outline.set_visible(False)
-    cax.set_title(r"log$_2$ fold change (LL / NL)", fontsize=7.2, color=MUTED, pad=3, fontname=FAMILY)
+    cax.set_title(r"log$_2$ fold change", fontsize=7.2, color=MUTED, pad=3, fontname=FAMILY)
 
 
 def add_footnote(ax, x, y, text=FOOTNOTE, ha="left", va="top"):

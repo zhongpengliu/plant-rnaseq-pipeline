@@ -31,7 +31,7 @@ class Pathways(unittest.TestCase):
         self.assertEqual(len(self.calls_of(calls, 'Rscript', 'prepare_pathways.R')), compute)
         self.assertEqual(len(self.calls_of(calls, 'Rscript', 'plot_pathways.R')), plot)
         for call in calls:
-            self.assertTrue(call['tool'] == 'micromamba' or (call['tool'] == 'Rscript' and
+            self.assertTrue((call['tool'] == 'Rscript' and
                 Path(call['args'][0]).name in ('prepare_pathways.R', 'plot_pathways.R')), call)
 
     def test_local_scope_resume_style_and_selection(self):

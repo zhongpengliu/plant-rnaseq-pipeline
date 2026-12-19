@@ -3,6 +3,11 @@
 # ====================================================================
 # 02 原始 FastQC → fastp 双端清洗 → 清洗后 FastQC
 # ====================================================================
+# Snakemake 比较输入时会排序。把每个样本两端的角色保存在同一个参数中，
+# 交换 R1/R2 也触发重算，修改分组等元数据则不影响原始质控与清洗。
+def read_roles(w):
+    return {mate: READS[w.sample][mate] for mate in ("read1", "read2")}
+
 # 输入文件名由样本表决定；临时软链接统一报告名称，避免复制原始数据。
 rule fastqc_raw:
     input:
@@ -14,7 +19,8 @@ rule fastqc_raw:
         zip1="results/qc/raw/{sample}_1.raw_fastqc.zip",
         zip2="results/qc/raw/{sample}_2.raw_fastqc.zip"
     params:
-        settings=ENV_STAMP
+        settings=ENV_STAMP,
+        read_roles=read_roles
     threads:
         min(2, config["resources"]["fastqc_threads"])
     resources:
@@ -56,7 +62,8 @@ rule trim_reads:
         html="results/qc/fastp/{sample}.fastp.html",
         json="results/qc/fastp/{sample}.fastp.json"
     params:
-        settings=(ENV_STAMP, config["fastp"])
+        settings=(ENV_STAMP, config["fastp"]),
+        read_roles=read_roles
     threads:
         min(16, config["resources"]["fastp_threads"])
     resources:

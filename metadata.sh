@@ -18,7 +18,7 @@ import yaml
 sys.path.insert(0, sys.argv.pop(1))
 from sample_reads import validate_sample_reads
 
-parser = argparse.ArgumentParser(description="按信息表或文件名生成双端样本表及双向比较；配置见 metadata 段。")
+parser = argparse.ArgumentParser(description="按信息表生成双端样本表及比较；配置见 metadata 段。")
 parser.add_argument("--config", default="config.yaml")
 parser.add_argument("--env-root", help=argparse.SUPPRESS)  # 旧参数：pixi 版不再使用
 parser.add_argument("--raw-dir")
@@ -56,6 +56,11 @@ def main():
 
     # 01 信息表明确指定 condition；原始文件名及其他实验信息都保留。
     info = path(metadata["sample_info"]) if metadata.get("sample_info") else None
+    infer = metadata.get("allow_inferred_groups", False)
+    if not isinstance(infer, bool):
+        raise ValueError("metadata.allow_inferred_groups 必须是布尔值 true 或 false。")
+    if not info and not infer:
+        raise ValueError("请填写 metadata.sample_info 明确分组；确定末尾数字是重复号时才可设置 metadata.allow_inferred_groups: true。")
     records, extras, duplicates = {}, [], 0
     if info:
         with info.open(encoding="utf-8-sig", newline="") as handle:
@@ -77,6 +82,8 @@ def main():
                 if not any(row.values()):
                     continue
                 for key in ("sample_id", "condition"):
+                    if row[key].upper() in ("NA", "NULL", "NAN"):
+                        raise ValueError(f"第 {line} 行 {key} 不能是缺失值。")
                     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", row[key]):
                         raise ValueError(f"第 {line} 行 {key} 需使用字母/数字/下划线/点/短横线，且以字母或数字开头。")
                 sample = row["sample_id"]
@@ -108,7 +115,21 @@ def main():
                 files.setdefault(file.name, set()).add(file.resolve())
         if not info:
             ids = {name[:-len(s)] for name in files for s in suffixes if name.endswith(s)}
-            records = {s: {"sample_id": s, "condition": re.sub(r"\d+$", "", s).rstrip("-_").replace("-", "_")} for s in ids}
+            # 仅在显式授权后解析“组名-重复号”或“组名_重复号”，不猜测连续末尾数字的含义。
+            prefixes, replicate_ids = {}, set()
+            for sample in sorted(ids):
+                match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9_.-]*?)[-_]([0-9]+)", sample)
+                if not match or match[1].endswith(("-", "_")) or match[1].upper() in ("NA", "NULL", "NAN"):
+                    raise ValueError(f"{sample} 无法安全解析组名和重复号，请填写 metadata.sample_info。")
+                group = match[1].replace("-", "_")
+                if prefixes.setdefault(group, match[1]) != match[1]:
+                    raise ValueError(f"{prefixes[group]} 与 {match[1]} 推断为相同分组，请填写 metadata.sample_info。")
+                key = group, int(match[2])
+                if key in replicate_ids:
+                    raise ValueError(f"{sample} 的组名和重复号与其他样本相同，请填写 metadata.sample_info。")
+                replicate_ids.add(key)
+                records[sample] = {"sample_id": sample, "condition": group}
+            print("警告：已按文件名推断分组，请确认末尾数字表示生物学重复，不能是时间、剂量或技术重复。", file=sys.stderr)
             if not records:
                 raise ValueError(f"目录中未找到指定后缀的双端 FASTQ：{raw}")
     errors, samples = [], []
@@ -132,6 +153,8 @@ def main():
             samples.append(dict(row, read1=reads[0], read2=reads[1]))
     if errors:
         raise ValueError("\n".join(errors))
+    if set(records) & {"genes", "gene_id"}:
+        raise ValueError("sample_id 不能使用保留名称 genes、gene_id。")
     validate_sample_reads(samples, path)
 
     # 03 condition 是实际分组；指定 compare_within 时，每组须有唯一的匹配条件。
@@ -148,15 +171,27 @@ def main():
         strata[group] = key
     if not info and len(groups) < 2:
         raise ValueError("文件名规则仅得到一个分组，无法判断实验比较；请填写 metadata.sample_info 和 condition。")
-    pairs = [(a, b) for a, b in permutations(groups, 2) if strata[a] == strata[b]]
+    # 明确指定的主比较只保留所列方向。其他项目可沿用双向自动比较。
+    primary = metadata.get("primary_pairs", [])
+    additional = metadata.get("extra_comparisons", [])
+    for key, requested in (("primary_pairs", primary), ("extra_comparisons", additional)):
+        if not isinstance(requested, list):
+            raise ValueError(f"{key} 应为两组名称的列表，例如 [[Shoot_Salt_6d, Shoot_CK_0h]]。")
+        for pair in requested:
+            if (not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]
+                    or any(not isinstance(g, str) or g not in strata for g in pair)):
+                raise ValueError(f"{key} 必须明确指定两个不同的已有 condition：{pair}")
+    if primary and additional:
+        raise ValueError("primary_pairs 与 extra_comparisons 不能同时使用。")
+    if primary and len({frozenset(pair) for pair in primary}) != len(primary):
+        raise ValueError("primary_pairs 不能重复或同时指定正反方向。")
+    if any(strata[a] != strata[b] for a, b in primary):
+        raise ValueError("primary_pairs 不能违反 compare_within 指定的匹配条件。")
+    pairs = (list(map(tuple, primary)) if primary else
+             [(a, b) for a, b in permutations(groups, 2) if strata[a] == strata[b]])
     automatic_count = len(pairs)
     # 额外比较绕过 compare_within，但必须明确两个已有 condition；仍保留双向结果。
-    additional = metadata.get("extra_comparisons", [])
-    if not isinstance(additional, list):
-        raise ValueError("extra_comparisons 填写两组名称的列表，例如 [[Shoot_Salt_6d, Shoot_CK_0h]]。")
     for pair in additional:
-        if not isinstance(pair, list) or len(pair) != 2 or any(not isinstance(g, str) or g not in strata for g in pair) or pair[0] == pair[1]:
-            raise ValueError(f"额外比较须为两个不同的已有 condition：{pair}")
         pairs.extend((tuple(pair), tuple(reversed(pair))))
     pairs = list(dict.fromkeys(pairs))
     contrasts = [{"contrast_id": f"{a}_vs_{b}", "factor": "condition", "numerator": a, "denominator": b} for a, b in pairs]
@@ -174,13 +209,24 @@ def main():
                ((project / "metadata/groups.tsv").resolve(), ("condition", "sample_count", "sample_ids"), group_rows)]
     destinations = [item[0] for item in outputs]
     protected = {config_file, info} | {Path(r[k]) for r in samples for k in ("read1", "read2")}
-    if len(set(destinations)) != len(destinations) or any(p in protected for p in destinations):
-        raise ValueError("输出路径不能相互重复，也不能覆盖 config.yaml、原样本信息表或 FASTQ。")
+    def identity(file):
+        if file.exists():
+            stat = file.stat()
+            return stat.st_dev, stat.st_ino
+        return file
+    protected_ids = {identity(file) for file in protected if file is not None}
+    output_ids = {identity(file) for file in destinations}
+    if len(output_ids) != len(destinations) or output_ids & protected_ids:
+        raise ValueError("输出路径不能相互重复，也不能覆盖 config.yaml、原样本信息表或 FASTQ（含硬链接）。")
 
     # 04 先完成配对和比较检查；dry-run 只展示，不创建目录或写表。
-    print(f"样本数：{len(samples)}；分组数：{len(groups)}；双向两两比较数：{len(contrasts)}")
+    print(f"样本数：{len(samples)}；分组数：{len(groups)}；比较数：{len(contrasts)}")
     print(f"分组来源：{info if info else '文件名末尾重复号规则'}；合并完全重复记录：{duplicates} 条")
-    print(f"自动比较：{automatic_count}；额外新增方向：{len(pairs) - automatic_count}；匹配列：{within}")
+    print(f"基础比较：{automatic_count}；额外新增方向：{len(pairs) - automatic_count}；匹配列：{within}")
+    if primary:
+        print("如需跨主比较 BH 校正，请将这些比较 ID 填入 differential_expression.primary_comparisons。")
+    if any(len(ids) < 2 for ids in members.values()):
+        print("警告：存在单样本分组，正式差异分析前须补充独立生物学重复。", file=sys.stderr)
     print("比较方向：numerator / denominator，正 log2FC 表示 numerator 更高。")
     for group in groups:
         print(f"  {group}\t{len(members[group])} 个样本\t{', '.join(members[group])}")

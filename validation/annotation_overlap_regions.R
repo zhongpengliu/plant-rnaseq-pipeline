@@ -3,9 +3,7 @@
 script_path <- normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1L]))
 template <- dirname(dirname(script_path))
 script <- file.path(template, "scripts", "plot_deg_venn.R")
-baseline <- Sys.getenv("RNASEQ_BASELINE", file.path(dirname(template), "rnaseq_template"))
-old_script <- file.path(baseline, "modules", "09_deg_overlap", "plot_deg_venn.R")
-work <- tempfile("singlefile-overlap-", tmpdir = "/tmp")
+work <- tempfile("singlefile-overlap-")
 dir.create(work)
 ids <- c("LL_1_vs_NL_1", "LL_2_vs_NL_2", "LL_3_vs_NL_3")
 genes <- c("g111", "g110", "g101", "g011", "g100", "g010", "g001", "padj_boundary", "small_fc", "na_padj", "na_fc", "zero_fc")
@@ -15,18 +13,18 @@ fixture <- do.call(rbind, lapply(seq_along(ids), function(i) data.frame(
   gene_id = genes, contrast_id = ids[i], numerator = paste0("LL_", i), denominator = paste0("NL_", i),
   padj = c(rep(.01, 7), .05, .01, NA, .01, .01), log2FoldChange = lfc[, i], significant = FALSE)))
 read_tsv <- function(path) read.delim(path, check.names = FALSE, colClasses = "character", na.strings = character())
-run_fixture <- function(name, data = fixture, comparisons = ids, chart = "venn", implementation = "new") {
-  folder <- file.path(work, paste(name, implementation, sep = "_"))
+run_fixture <- function(name, data = fixture, comparisons = ids, chart = "venn") {
+  folder <- file.path(work, name)
   dir.create(folder, showWarnings = FALSE)
   input <- file.path(work, paste0(name, ".input.tsv"))
   write.table(data, input, sep = "\t", quote = FALSE, row.names = FALSE, na = "NA")
-  command <- c(if (implementation == "new") script else old_script, "--de-results", input,
+  command <- c(script, "--de-results", input,
     "--comparisons", paste(comparisons, collapse = ","), "--padj", "0.05", "--min-abs-log2fc", "1", "--plot-id", name,
     "--plot-type", chart, "--outdir", folder)
-  log <- file.path(work, paste0(name, "_", implementation, ".log"))
+  log <- file.path(work, paste0(name, ".log"))
   status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(command), stdout = log, stderr = log)
   if (status != 0L) stop(paste(readLines(log, warn = FALSE), collapse = "\n"))
-  if (implementation == "new") stopifnot(!file.exists(file.path(folder, "report.json")))
+  stopifnot(!file.exists(file.path(folder, "report.json")))
   for (mode in c("all", "up", "down")) {
     destination <- file.path(folder, mode)
     regions <- read_tsv(file.path(destination, "regions.tsv"))
@@ -42,16 +40,7 @@ run_fixture <- function(name, data = fixture, comparisons = ids, chart = "venn",
   }
   folder
 }
-assert_parity <- function(name, data = fixture, comparisons = ids, chart = "venn") {
-  result <- run_fixture(name, data, comparisons, chart)
-  if (file.exists(old_script)) {
-    reference <- run_fixture(name, data, comparisons, chart, "old")
-    tables <- list.files(result, pattern = "\\.tsv$", recursive = TRUE)
-    for (table in tables) stopifnot(identical(readLines(file.path(result, table)), readLines(file.path(reference, table))))
-  }
-  result
-}
-known <- assert_parity("known3")
+known <- run_fixture("known3")
 membership <- read_tsv(file.path(known, "all", "membership.tsv"))
 stopifnot(setequal(membership$gene_id, genes[1:7]),
   identical(membership$region_id[match(genes[1:7], membership$gene_id)], substring(genes[1:7], 2)),
@@ -60,12 +49,12 @@ stopifnot(setequal(membership$gene_id, genes[1:7]),
   setequal(read_tsv(file.path(known, "down", "regions", "010.tsv"))$gene_id, c("g110", "g010")))
 regions <- read_tsv(file.path(known, "all", "regions.tsv"))
 stopifnot(regions$named_gene_file[regions$region_id == "011"] == "regions_named/only_LL_2_vs_NL_2_AND_LL_3_vs_NL_3.tsv")
-assert_parity("known2", fixture[fixture$contrast_id %in% ids[1:2], ], ids[1:2])
+run_fixture("known2", fixture[fixture$contrast_id %in% ids[1:2], ], ids[1:2])
 fourth <- fixture[fixture$contrast_id == ids[1], ]
 fourth$contrast_id <- "LL_4_vs_NL_4"
 fourth$numerator <- "LL_4"
 fourth$denominator <- "NL_4"
-assert_parity("known4", rbind(fixture, fourth), c(ids, fourth$contrast_id[1]))
+run_fixture("known4", rbind(fixture, fourth), c(ids, fourth$contrast_id[1]))
 reverse <- fixture
 reverse$contrast_id <- sub("LL_(.)_vs_NL_(.)", "NL_\\2_vs_LL_\\1", reverse$contrast_id)
 reverse$numerator <- fixture$denominator
@@ -84,7 +73,7 @@ masks <- vapply(seq_len(511), function(i) paste0(rev(as.integer(intToBits(i))[se
 nine <- do.call(rbind, lapply(seq_along(nine_ids), function(i) data.frame(
   gene_id = paste0("mask_", masks), contrast_id = nine_ids[i], numerator = paste0("T", i), denominator = paste0("C", i),
   padj = .01, log2FoldChange = ifelse(substring(masks, i, i) == "1", 2, 0))))
-nine_result <- assert_parity("nine_sets", nine, nine_ids, "upset")
+nine_result <- run_fixture("nine_sets", nine, nine_ids, "upset")
 stopifnot(nrow(read_tsv(file.path(nine_result, "all", "regions.tsv"))) == 511L,
   length(list.files(file.path(nine_result, "all", "regions"), pattern = "\\.tsv$")) == 511L,
   all(read_tsv(file.path(nine_result, "all", "regions.tsv"))$n_genes == "1"),
@@ -104,5 +93,4 @@ leading$gene_id <- sprintf("%03d", match(leading$gene_id, genes))
 leading_result <- run_fixture("leading_zero_ids", leading)
 stopifnot(all(nchar(read_tsv(file.path(leading_result, "all", "membership.tsv"))$gene_id) == 3L))
 cat("[PASS] Real 2/3/4-set Venn and 9-set UpSet; 511 regions and aliases, boundaries/NA, reverse up/down, empty output, rerun cleanup and gene_id preservation.\n")
-if (file.exists(old_script)) cat("[PASS] All intersection TSVs match the previous template in 2/3/4/9-set fixtures.\n")
 cat("[ARTIFACTS]", work, "\n")

@@ -1,39 +1,22 @@
-# Versioning
+# Plant RNA-seq workflow v25
 
-This public tree is **v24**, also tagged as public release **v1.0.0**. The source is a book-style Snakemake workflow. Downstream statistical defaults and existing result file names were kept stable unless a version note below says otherwise.
+The workflow version is recorded in [VERSION](VERSION). This tree contains the launcher, rules, analysis scripts, templates, lockfile and development checks needed for a standalone Linux x86_64 installation. Start from a clean copy of this release. No earlier checkout, installed environment or private project is required.
 
-Do not patch a frozen official tree in place. Copy the source to a writable location, fill a new project configuration, and only then compute. Runtime environments (`.pixi/`, `.venv_pathway_pub/`, `.cytoscape_plot_env/`) and project `results/` stay outside the public source identity.
+## Changes that affect results
 
-The public package and any private reports or acceptance bundles remain separate. Do not upload private FASTQ, genomes, databases, filled site paths, or results to a public repository.
+- The new `--core-only` route runs from paired reads through reference preparation, QC, alignment, quantification, MultiQC and DESeq2 without eggNOG databases.
+- Snakemake tracks read roles by sample. Reversing a pair triggers fresh cleaning and alignment for that sample, then regenerates dependent counts. A grouping change alone does not invalidate read cleaning.
+- The complete exon GTF supplies the gene IDs used for counting and representative protein selection. Ambiguous transcript mappings and incompatible eggNOG query IDs stop the run.
+- The sample and model checks enforce unique biological units within a condition, replication, explicit pairing for repeated measures, a full-rank additive design and residual degrees of freedom. Declare continuous covariates explicitly.
+- DESeq2 distinguishes the per-contrast `significant` flag from the fold-change-qualified `is_DEG` and `regulation` fields. A prespecified set of primary comparisons receives additional joint BH adjustment of finite raw p-values in `padj_primary`.
+- Single and intersection ORA require finite adjusted p-values and finite selected log2 fold changes in the background. Gene sets are filtered against each annotation source separately. GSVA uses the study design for limma contrasts.
+- Automatic WGCNA power selection requires the scan and network types to match. The example uses signed networks and signed TOM. Optional leave-one-out eigengene diagnostics hold module membership fixed.
+- Offline pathway figures use the significance flags and comparison information in the input tables. Labels no longer infer experimental times from contrast IDs.
 
-## Book-style lineage (scientific behaviour)
+## Reproducible deployment
 
-### v20
+Use `bash install_envs.sh --locked`. The Pixi R environment includes WGCNA 1.74, GSVA 2.4.9, fgsea and limma. The [installation notes](PORTABILITY_VALIDATION.md) describe the SHA256-verified BioContainers fallback for two Bioconductor data packages.
 
-Built on the earlier book-style template (v12). Project configuration, analysis commands and result file names were kept. Three input checks were added and remain in later versions:
+Create a new writable project with `bash new_project.sh /path/to/new-project`. Re-enter sample metadata, design, reference, database and resource settings in the current templates. Keep previous results intact. Scientific parameter changes may require fresh computation.
 
-- The same FASTQ must not be referenced twice (including reachable soft or hard links) when `metadata.sh` writes sample tables or `run.sh` reads them.
-- Enrichment and Pathview comparisons are checked against the current contrast table; intersection-only runs use `enrichment.intersections`.
-- `featurecounts` switches `primary_only`, `require_both_mapped`, `exclude_chimeric` and `count_multi_mapping` must be YAML booleans, not quoted strings.
-
-### v21
-
-Reliability fixes only; statistical methods were not changed.
-
-- Intersection outputs are managed by Snakemake: a complete result is a no-op on rerun; incomplete results can resume; `--force-all` reruns the rule. Symlinks, non-directories, or unexpected files in the output path still stop the run.
-- WGCNA hub descriptions depend on the chosen eggNOG annotation file and wait for it as a formal input, even when hub enrichment is off. `--wgcna-hub-only` does not start eggNOG.
-- The configuration error helper is defined before use; `install_envs.sh --only r` no longer mentions a removed `--update` flag.
-
-### v22
-
-After Cytoscape export, the workflow can optionally draw the confirmed concentric-ring network layout (version 4) into `results/wgcna/cytoscape_figures/`, reading export tables only. Default `wgcna.cytoscape.top_genes` remains 200 and `threshold` remains 0.02. A later change of gene count should be archived as a new export release directory, not by overwriting a finished export.
-
-### v23
-
-Adds pre-ranked GSEA and GSVA (`--gsea-gsva-only`, results in `results/gsea_gsva/`). Ranking uses the DESeq2 Wald `stat`. Existing DE, ORA enrichment, WGCNA and Pathview defaults and file names are unchanged. For an already finished project, write a separate config and use the partial mode; do not switch the original project onto a new template and rerun the whole DAG.
-
-### v24 (this public tree, v1.0.0)
-
-Integrates the offline publication-style pathway figure module (`scripts/pathway_pub/`, `run.sh --pathway-pub-only`, `templates/submit_pathway_pub.slurm`). Figures are drawn from existing Pathview tables with matplotlib (PNG 300 dpi, PDF and SVG), and are written only to `results/pathways_pub/`. This module does not call KEGG or Pathview and does not modify upstream statistical results. The isolated environment is `.venv_pathway_pub/`.
-
-v24 is the first public source layout in this repository style (top-level interface, versioning, portability and third-party notices, sanitized templates). It is a source-and-template release, not a claim that every historical private analysis was rerun on this tree.
+Each non-dry Snakemake invocation records a project-local manifest under `results/provenance/`. Use [quality checks](docs/quality.md) to review outputs and input drift. Keep private configurations, samples, raw data, databases, environments and analysis outputs out of source releases. Synthetic tests establish behavior on those fixtures only.

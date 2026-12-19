@@ -39,10 +39,11 @@ main <- function() {
   adapter_ids <- c("001", "two", "low", "zero", "sum20_positive", "sum21_positive", "sum21_with_zero")
   write_tsv(data.frame(gene_id = adapter_ids,
                        S1 = c(11, 10, 3, 0, 7, 7, 11),
+                       S4 = c(0,0,1,0,0,0,0), S5 = c(0,0,1,0,0,0,0), S6 = c(0,0,1,0,0,0,0),
                        S3 = c(2, 0, 3, 0, 6, 7, 0),
                        S2 = c(10.5, 10, 3, 0, 7, 7, 10)), adapter_counts)
-  write_tsv(data.frame(sample_id = c("S2", "S1", "S3"),
-                       condition = c("treated", "control", "third")), adapter_samples)
+  write_tsv(data.frame(sample_id = c("S2", "S1", "S3", "S5", "S4", "S6"),
+                       condition = rep(c("treated", "control", "third"), 2)), adapter_samples)
   write_tsv(data.frame(contrast_id = "T_vs_C", factor = "condition",
                        numerator = "treated", denominator = "control"), adapter_contrasts)
   prepare <- function(script, options, before_name) {
@@ -62,11 +63,11 @@ main <- function() {
   }
   de_input <- prepare("run_deseq2.R", c("--counts", adapter_counts, "--samples", adapter_samples,
                          "--contrasts", adapter_contrasts, "--outdir", file.path(work, "adapter_de")), "deseq2.obj")
-  stopifnot(identical(colnames(de_input$count_df), c("S2", "S1", "S3")),
+  stopifnot(identical(colnames(de_input$count_df), c("S2", "S1", "S3", "S5", "S4", "S6")),
             identical(rownames(de_input$count_df), adapter_ids),
             # 2026-11-10 起 DESeq2 只要求总 counts > 20；sum21_with_zero 含零也保留（原期望不含它）。
             identical(rownames(de_input$count_df.filter), c("001", "sum21_positive", "sum21_with_zero")),
-            identical(colnames(de_input$count_df.filter), c("S2", "S1", "S3")),
+            identical(colnames(de_input$count_df.filter), c("S2", "S1", "S3", "S5", "S4", "S6")),
             identical(levels(de_input$sample_df$condition), c("treated", "control", "third")),
             de_input$count_df["001", "S2"] == 10.5)
   # 27 个正整数的总和至少为 27；单独验证每样本仅 1 count 也符合书中规则。

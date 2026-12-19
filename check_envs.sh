@@ -43,8 +43,10 @@ if [[ -x ${PREFIX[r]}/bin/Rscript ]]; then
     # 用流程实际使用的 R 环境加载包，同时检查包依赖的数据和共享库。
     if failed=$(R_LIBS_USER='' R_LIBS_SITE='' bash "$SCRIPT_DIR/scripts/pixi_run.sh" \
         "$PIXI" "$PIXI_MANIFEST" r Rscript --vanilla -e '
-      pk <- c("DESeq2","edgeR","BiocParallel","SummarizedExperiment","AnnotationDbi","AnnotationForge","GO.db",
-              "clusterProfiler","pathview","WGCNA","ashr","ggplot2","scales","png","svglite","systemfonts",
+      # Load GSVA before WGCNA, matching its standalone runtime.
+      suppressPackageStartupMessages(library(GSVA, lib.loc = .Library))
+      pk <- c("GSVA","DESeq2","edgeR","BiocParallel","SummarizedExperiment","AnnotationDbi","AnnotationForge","GO.db",
+              "clusterProfiler","pathview","WGCNA","org.Hs.eg.db","fgsea","data.table","limma","ashr","ggplot2","scales","png","svglite","systemfonts",
               "pheatmap","ggvenn","ggVennDiagram","yaml","jsonlite","dynamicTreeCut","fastcluster",
               "matrixStats","Hmisc","impute","foreach","doParallel","preprocessCore","survival","Rcpp")
       for (pkg in pk) {

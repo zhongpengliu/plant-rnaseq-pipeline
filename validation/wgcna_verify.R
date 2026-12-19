@@ -16,7 +16,7 @@ Sys.setenv(OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OMP_NUM_THREADS = 
 suppressPackageStartupMessages(library(DESeq2))
 suppressPackageStartupMessages(library(WGCNA))
 disableWGCNAThreads()
-stopifnot(as.character(packageVersion("WGCNA")) == "1.73")
+stopifnot(as.character(packageVersion("WGCNA")) == "1.74")
 self <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 ROOT <- dirname(dirname(normalizePath(self)))
 scripts <- file.path(ROOT, "scripts")
@@ -75,7 +75,7 @@ write_tsv(data.frame(gene_id = rownames(counts), counts[, rev(samples$sample_id)
 prepared_dir <- file.path(work, "prepared results")
 prepare_options <- c("--counts", count_file, "--samples", sample_file, "--min-count=10",
                      "--min-samples", "3", "--network-type", "unsigned", "--r2-cutoff", "0.8",
-                     "--threads", "1", "--exclude-samples=")
+                     "--threads", "1")
 invisible(run("wgcna_prepare.R", c(prepare_options, "--outdir", prepared_dir)))
 prepared_file <- file.path(prepared_dir, "prepared.rds")
 p <- readRDS(prepared_file)
@@ -176,7 +176,7 @@ for (scan_type in c("signed", "signed hybrid")) {
   scan_files[[scan_type]] <- scan_file
 }
 
-# 真正的自动选择端到端：由 signed 扫描计算有限 beta，再用于 unsigned 建网。
+# 真正的自动选择端到端：由 signed 扫描计算有限 beta，仅允许用于 signed 自动建网。
 # 低 R² 门槛仅用于验收数据，不作为真实项目推荐值；此处不手工改写 power_estimate。
 auto_dir <- file.path(work, "actual signed automatic scan")
 auto_options <- prepare_options
@@ -193,14 +193,17 @@ stopifnot(is.finite(auto_prepared$power_estimate), auto_prepared$power_estimate 
 near(auto_prepared$power_estimate, auto_prepared$sft$powerEstimate)
 near(auto_prepared$power_estimate, auto_reference$powerEstimate)
 near(auto_prepared$sft$fitIndices, auto_reference$fitIndices)
-auto_network_dir <- file.path(work, "actual automatic mixed network")
+auto_network_dir <- file.path(work, "actual automatic signed network")
+mismatch <- run("wgcna_network.R", c("--prepared", auto_prepared_file, "--power=auto",
+  "--network-type", "unsigned", network_options, "--outdir", auto_network_dir), FALSE)
+stopifnot(grepl("soft_threshold_network_type", mismatch), !dir.exists(auto_network_dir))
 auto_log <- run("wgcna_network.R", c("--prepared", auto_prepared_file, "--power=auto",
-  "--network-type", "unsigned", network_options, "--outdir", auto_network_dir))
+  "--network-type", "signed", network_options, "--outdir", auto_network_dir))
 auto_network <- readRDS(file.path(auto_network_dir, "network.rds"))
 stopifnot(auto_network$settings$power_source == "auto",
           auto_network$settings$soft_threshold_network_type == "signed",
-          auto_network$settings$network_type == "unsigned",
-          grepl("自动 power 来自 signed 扫描", auto_log, fixed = TRUE))
+          auto_network$settings$network_type == "signed",
+          auto_network$settings$TOM_type == "signed")
 near(auto_network$settings$power, auto_reference$powerEstimate)
 
 # 三种邻接网络 × 两种 TOM：用同一小型准备矩阵、相同参数直接调用 WGCNA。
@@ -214,18 +217,18 @@ saveRDS(small, small_file)
 for (network_type in c("unsigned", "signed", "signed hybrid")) {
   for (tom_type in c("unsigned", "signed")) {
     type_dir <- file.path(work, paste("network", network_type, "TOM", tom_type))
-    log <- run("wgcna_network.R", c("--prepared", small_file, "--power=auto",
+    power_mode <- if (network_type == "signed") "auto" else "manual"
+    log <- run("wgcna_network.R", c("--prepared", small_file, "--power", if (power_mode == "auto") "auto" else "6",
       "--network-type", network_type, "--tom-type", tom_type,
       "--min-module-size", "10", "--threads=1", "--outdir", type_dir))
     actual <- readRDS(file.path(type_dir, "network.rds"))
     stopifnot(actual$settings$soft_threshold_network_type == "signed",
               actual$settings$network_type == network_type, actual$settings$TOM_type == tom_type,
-              actual$settings$power == 6, actual$settings$power_source == "auto",
-              grepl("power 来源：auto", log, fixed = TRUE))
+              actual$settings$power == 6, actual$settings$power_source == power_mode,
+              grepl(paste0("power 来源：", power_mode), log, fixed = TRUE))
     if (network_type != "signed") {
       stopifnot(grepl("选β类型与正式建网类型不同", log, fixed = TRUE),
-                grepl("自动 power 来自 signed 扫描", log, fixed = TRUE),
-                grepl(network_type, log, fixed = TRUE))
+                grepl("手动 power", log, fixed = TRUE), grepl(network_type, log, fixed = TRUE))
     }
     reference <- blockwiseModules(small$datExpr, corType = "pearson", power = 6,
       networkType = network_type, TOMType = tom_type, maxBlockSize = 5000,
@@ -256,12 +259,12 @@ legacy$soft_threshold_network_type <- NULL
 legacy_file <- file.path(work, "legacy prepared.rds")
 saveRDS(legacy, legacy_file)
 legacy_dir <- file.path(work, "legacy mixed network")
-invisible(run("wgcna_network.R", c("--prepared", legacy_file, "--power=auto",
+invisible(run("wgcna_network.R", c("--prepared", legacy_file, "--power=6",
   "--network-type", "unsigned", "--min-module-size", "10", "--threads=1", "--outdir", legacy_dir)))
 legacy_result <- readRDS(file.path(legacy_dir, "network.rds"))
 mixed_result <- readRDS(file.path(work, "network unsigned TOM unsigned", "network.rds"))
 stopifnot(legacy_result$settings$soft_threshold_network_type == "signed",
-          legacy_result$settings$TOM_type == "unsigned", legacy_result$settings$power_source == "auto")
+          legacy_result$settings$TOM_type == "unsigned", legacy_result$settings$power_source == "manual")
 stopifnot(identical(legacy_result$net$colors, mixed_result$net$colors))
 near(legacy_result$MEs, mixed_result$MEs)
 manual_mixed <- run("wgcna_network.R", c("--prepared", small_file, "--power", "7",
@@ -275,14 +278,17 @@ stopifnot(manual_mixed_result$settings$power == 7, manual_mixed_result$settings$
 # 非法值在正式计算前明确停止；错误提示必须指出对应参数。
 for (script in c("wgcna_prepare.R", "wgcna_network.R")) {
   options <- if (script == "wgcna_prepare.R") prepare_options else c("--prepared", small_file, "--power", "6")
-  options <- c(options, "--network-type", "not-a-network", "--outdir", file.path(work, paste0(script, " invalid type")))
+  if ("--network-type" %in% options) {
+    options[match("--network-type", options) + 1L] <- "not-a-network"
+  } else options <- c(options, "--network-type", "not-a-network")
+  options <- c(options, "--outdir", file.path(work, paste0(script, " invalid type")))
   error <- run(script, options, FALSE)
   stopifnot(grepl("network", error, ignore.case = TRUE))
 }
 error <- run("wgcna_network.R", c("--prepared", small_file, "--power", "6", "--tom-type", "bad-tom",
   "--outdir", file.path(work, "invalid TOM")), FALSE)
 stopifnot(grepl("tom", error, ignore.case = TRUE))
-cat("PASS 02b: three scan types, three network types x two TOM direct references, mixed auto/manual beta, legacy prepared, invalid types, spaced arguments.\n")
+cat("PASS 02b: three scan types, three network types x two TOM direct references, matched automatic and mixed manual beta, legacy prepared, invalid types, spaced arguments.\n")
 
 # 03 性状样本顺序故意倒序，与独立 cor/Student/BH 计算逐项核对。
 set.seed(18)
@@ -387,9 +393,11 @@ strong$power_estimate <- 6
 strong_file <- file.path(work, "one-module prepared.rds")
 saveRDS(strong, strong_file)
 one_dir <- file.path(work, "one non-grey module")
-invisible(run("wgcna_network.R", c("--prepared", strong_file, "--power", "6", "--min-module-size", "2",
+invisible(run("wgcna_network.R", c("--prepared", strong_file, "--power", "6", "--assess-stability", "true", "--min-module-size", "2",
   "--deep-split", "0", "--merge-cut-height", "0.99", "--threads", "1", "--outdir", one_dir)))
 one <- readRDS(file.path(one_dir, "network.rds"))
+stability <- read_tsv(file.path(one_dir, "module_stability.tsv"))
+stopifnot(nrow(stability) == 1L, stability$valid_folds == "27", as.numeric(stability$min_abs_cor) > 0.99)
 stopifnot(length(unique(one$module_colors)) == 1L, !any(one$module_colors == "grey"),
           ncol(one$MEs) == 1L, all(is.finite(one$MEs)),
           identical(rownames(one$MEs), samples$sample_id))

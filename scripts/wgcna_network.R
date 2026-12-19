@@ -11,9 +11,11 @@ if (!file.exists(script_file)) script_file <- gsub("~+~", " ", script_file, fixe
 source(file.path(dirname(normalizePath(script_file)), "plot_style.R"))
 source(file.path(dirname(normalizePath(script_file)), "lib", "common.R"))
 
+source(file.path(dirname(normalizePath(script_file)), "lib", "network.R"))
+
 # 01 命令参数可写 --参数 值 或 --参数=值。
 args <- commandArgs(trailingOnly = TRUE)
-opt <- parse_cli_args(args, defaults = list(power = "auto", "network-type" = "unsigned", "tom-type" = "unsigned", "max-block-size" = "5000",
+opt <- parse_cli_args(args, defaults = list(power = "auto", "assess-stability" = "false", "max-block-size" = "5000",
                         "min-module-size" = "30", "deep-split" = "2", "merge-cut-height" = "0.15",
                         seed = "10", threads = "1"))
 for (key in c("prepared", "outdir")) {
@@ -34,12 +36,8 @@ seed <- integer_option("seed", 0L)
 threads <- integer_option("threads")
 merge_cut_height <- suppressWarnings(as.numeric(opt[["merge-cut-height"]]))
 if (!is.finite(merge_cut_height) || merge_cut_height < 0 || merge_cut_height > 1) stop("merge_cut_height 必须在 0–1 范围内。")
-if (!opt[["network-type"]] %in% c("unsigned", "signed", "signed hybrid")) {
-  stop("network_type 必须为 unsigned、signed 或 signed hybrid。")
-}
-if (!opt[["tom-type"]] %in% c("unsigned", "signed")) {
-  stop("tom_type 必须为 unsigned 或 signed。")
-}
+stability <- tolower(opt[["assess-stability"]])
+if (!stability %in% c("true", "false")) stop("--assess-stability 必须为 true 或 false。")
 prepared <- readRDS(opt$prepared)
 # 新对象明确记录扫描类型；老 prepared.rds 使用 network_type 保存这一信息。
 soft_threshold_network_type <- prepared$soft_threshold_network_type
@@ -49,18 +47,16 @@ if (length(soft_threshold_network_type) != 1L ||
     !identical(prepared$cor_type, "pearson")) {
   stop("准备对象的扫描类型或 Pearson 相关性记录无效，请重新运行准备步骤。")
 }
-power_source <- if (opt$power == "auto") "auto" else "manual"
-power <- if (power_source == "auto") prepared$power_estimate else suppressWarnings(as.numeric(opt$power))
-if (length(power) != 1L || !is.finite(power) || power <= 0 || power != floor(power)) {
-  stop("自动软阈值未找到或手动 power 无效。诊断已保留在 results/wgcna/soft_threshold.tsv 和 PDF；",
-       "请查看后在 config.yaml 的 wgcna.power 填写正整数，再续跑。")
-}
+setting <- network_settings(soft_threshold_network_type, opt[["network-type"]], opt[["tom-type"]],
+                            opt$power, prepared$power_estimate)
+power_source <- setting$source
+power <- setting$power
+opt[["network-type"]] <- setting$type
+opt[["tom-type"]] <- setting$tom
 message("软阈值诊断类型：", soft_threshold_network_type, "；正式建网类型：", opt[["network-type"]],
         "；TOM 类型：", opt[["tom-type"]], "；power 来源：", power_source, "；实际 power：", power)
 if (soft_threshold_network_type != opt[["network-type"]]) {
-  message("[提示] 选β类型与正式建网类型不同；",
-          if (power_source == "auto") paste0("自动 power 来自 ", soft_threshold_network_type, " 扫描。") else "本次使用手动 power。",
-          "该诊断不代表正式 ", opt[["network-type"]], " 网络，按配置继续建网。")
+  message("[提示] 选β类型与正式建网类型不同，已使用手动 power，原诊断不能代表正式网络。")
 }
 
 # 02 控制 WGCNA 与底层 BLAS 线程；固定随机种子使分块划分可重复。
@@ -111,6 +107,7 @@ sizes <- as.data.frame(table(module = module_colors), stringsAsFactors = FALSE)
 names(sizes)[2L] <- "gene_count"
 sizes$assigned <- sizes$module != "grey"
 write_out(sizes, "module_sizes.tsv")
+write_out(eigengene_stability(datExpr, module_colors, MEs, stability == "true"), "module_stability.tsv")
 write_out(data.frame(sample_id = rownames(MEs), MEs, check.names = FALSE), "module_eigengenes.tsv")
 for (color in unique(module_colors)) {
   write_out(genes[genes$module == color, , drop = FALSE], file.path("modules", paste0(color, ".tsv")))

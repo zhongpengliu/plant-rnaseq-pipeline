@@ -23,7 +23,7 @@ main <- function() {
   protein_map <- read.delim(args[["protein-map"]], sep = "\t", quote = "", comment.char = "",
                             colClasses = "character", check.names = FALSE, na.strings = character())
   annotations <- read_emapper(args$annotations)
-  coding_ids <- protein_map$gene_id
+  coding_ids <- validate_annotation_ids(protein_map, annotations)
   index <- match(coding_ids, annotations$query)
 
   # 2. 整理基因信息、GO 和其他注释；无注释的编码基因仍保留。
@@ -120,15 +120,35 @@ main <- function() {
 write_tsv <- function(x, path) write.table(x, path, sep = "\t", quote = FALSE, row.names = FALSE, na = "")
 percent <- function(count, total) if (total > 0L) 100 * count / total else rep(0, length(count))
 
+validate_annotation_ids <- function(protein_map, annotations) {
+  if (!all(c("gene_id", "source_id", "aa_length") %in% names(protein_map)) ||
+      anyDuplicated(names(protein_map)) || !nrow(protein_map)) stop("蛋白映射缺少必要列或数据。")
+  ids <- protein_map$gene_id
+  if (anyNA(ids) || any(!nzchar(trimws(ids))) || anyDuplicated(ids))
+    stop("蛋白映射的 gene_id 必须非空且唯一。")
+  queries <- annotations$query
+  if (anyNA(queries) || any(!nzchar(trimws(queries))) || anyDuplicated(queries))
+    stop("eggNOG 的 query 必须非空且唯一。")
+  unknown <- setdiff(queries, ids)
+  if (length(unknown)) stop("eggNOG query 与蛋白映射不一致：", paste(head(unknown), collapse = ", "))
+  ids
+}
+
 read_emapper <- function(path) {
   connection <- if (grepl("\\.gz$", path)) gzfile(path, "rt") else file(path, "rt")
   on.exit(close(connection))
   lines <- readLines(connection, warn = FALSE, encoding = "UTF-8")
   # 官方文件的表头以 #query 开始；其余 # 行是软件说明。
-  header <- sub("^#", "", lines[grep("^#query\t", lines)[1L]])
+  positions <- grep("^#query\t", lines)
+  if (length(positions) != 1L) stop("eggNOG 注释需要且只能有一个 #query 表头。")
+  header <- sub("^#", "", lines[positions])
   body <- lines[nzchar(lines) & !startsWith(lines, "#")]
-  read.delim(text = paste(c(header, body), collapse = "\n"), sep = "\t", quote = "", comment.char = "",
-             colClasses = "character", check.names = FALSE, na.strings = character())
+  records <- read.delim(text = paste(c(header, body), collapse = "\n"), sep = "\t", quote = "",
+                        comment.char = "", colClasses = "character", check.names = FALSE,
+                        fill = FALSE, row.names = NULL, na.strings = character())
+  if (anyDuplicated(names(records)) || names(records)[1L] != "query" ||
+      !"Preferred_name" %in% names(records)) stop("eggNOG 表头或数据列数不合法。")
+  records
 }
 
 is_value <- function(value) !is.na(value) & nzchar(value) & !value %in% c("-", "NA")

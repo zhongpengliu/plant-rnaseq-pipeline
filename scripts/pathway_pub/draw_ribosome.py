@@ -132,7 +132,7 @@ def collect(table):
         st.sig_ids = [h.gene_id for h in sig]
         if st.n_sig == 0:
             st.lfc = None
-            st.reason_gray = "detected but not differentially expressed (padj < 0.05 and |log2FC| >= 1)"
+            st.reason_gray = table.nonsignificant_reason
         else:
             st.lfc = st.mean_all
         statuses[key] = st

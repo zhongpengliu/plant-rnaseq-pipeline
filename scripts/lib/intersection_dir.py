@@ -26,10 +26,12 @@ def unexpected_entries(directory):
         return []
     unexpected = []
     for path in root.rglob("*"):
-        if path.is_dir():
-            continue
         rel = path.relative_to(root).as_posix()
-        if rel not in MANAGED_FILES:
+        if path.is_symlink():
+            unexpected.append(rel)
+        elif path.is_dir():
+            continue
+        elif rel not in MANAGED_FILES or not path.is_file() or path.stat().st_nlink > 1:
             unexpected.append(rel)
     return sorted(unexpected)
 
