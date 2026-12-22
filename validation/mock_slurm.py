@@ -20,6 +20,11 @@ def opt(name):
     return next(x.split("=", 1)[1] for x in args if x.startswith("--" + name + "="))
 
 
+internal = env.get("TEST_INTERNAL") == "1"
+if internal and cmd in ("sbatch", "srun"):
+    assert not any(x.startswith("--mem") for x in args), args
+    assert not any(k.startswith(("SBATCH_MEM", "SLURM_MEM_", "SRUN_MEM")) for k in env)
+
 if cmd == "scontrol":
     assert args == ["show", "hostnames", "node[01-02]"]
     print(*hosts, sep="\n")
@@ -36,7 +41,7 @@ elif cmd == "sbatch":
             cfg.write("\n# changed after submission\n")
     env.update(SLURM_JOB_ID="987", SLURM_JOB_NODELIST="node[01-02]",
                SLURM_JOB_CPUS_PER_NODE=opt("cpus-per-task") + "(x2)",
-               SLURM_JOB_PARTITION="lab", SLURM_MEM_PER_NODE=opt("mem").removesuffix("M"))
+               SLURM_JOB_PARTITION="lab", SLURM_MEM_PER_NODE=env["TEST_NODE_MEMORY"] if internal else opt("mem").removesuffix("M"))
     print("Submitted batch job 987", flush=True)
     sys.exit(subprocess.run(["bash"], input=script, text=True, cwd=opt("chdir"), env=env).returncode)
 elif cmd == "srun":
@@ -46,7 +51,8 @@ elif cmd == "srun":
     threads = int(opt("cpus-per-task"))
     assert threads == int(env["OMP_NUM_THREADS"]) == int(env["OPENBLAS_NUM_THREADS"])
     assert 0 < threads <= int(env["TEST_NODE_CPU"])
-    assert 0 < int(opt("mem").removesuffix("M")) <= int(env["TEST_NODE_MEMORY"])
+    if not internal:
+        assert 0 < int(opt("mem").removesuffix("M")) <= int(env["TEST_NODE_MEMORY"])
     worker = args[args.index("/bin/bash"):]
     env["SLURM_STEP_ID"] = str(os.getpid())
     if opt("job-name") == "shared-check":

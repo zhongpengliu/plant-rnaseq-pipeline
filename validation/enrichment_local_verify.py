@@ -86,6 +86,7 @@ def main():
             writer.writerows(rows)
         annotations.extend((db_copy, mapping))
     config = yaml.safe_load((template / "config/config.example.yaml").read_text())
+    config["annotation_mode"] = "both"  # Exercise both reference annotation branches.
     config.update(samples="samples.tsv", contrasts="contrasts.tsv", library_type="unstranded")
     config["reference"].update(genome="nonexistent/genome.fa", annotation="nonexistent/genes.gff3", protein=None, protein_map=None)
     config["resources"].update(cores=2, total_memory_gb=16, r_memory_mb=1024)

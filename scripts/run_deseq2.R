@@ -52,24 +52,9 @@ rownames(count_df) <- raw$gene_id
 if (any(!is.finite(count_df) | count_df < 0) || any(colSums(count_df) == 0))
   stop("counts 必须为非负有限数值，各样本总计数必须大于零。")
 
-# 02 预过滤：只保留全部样本总 counts > 20 的基因。
-# rowSums 按基因求总和；逗号前筛基因，逗号后留空保留全部样本。
-# drop=FALSE 保证即使只剩一个基因，结果仍是二维矩阵。
-#
-# 2026-11-10 起停用书中的第二个条件“每个输入样本 counts 都 > 0”，原代码保留在下方注释中。
-# 停用原因：任一样本为 0 就删除整行，会删掉“某组沉默、另一组表达”的基因，
-# 而这类开关型基因正是差异分析最关心的对象；组织特异基因在多组织设计中同样会被删除。
-# 在多样本设计中，该条件可能删除相当一部分仅在部分样本中为零的基因。
-# 低表达基因由 DESeq2 results() 的独立过滤（alpha 对应的平均表达阈值）处理，无需在此额外删除。
-# 注意：edgeR TMM 分支（normalize_counts.R）仍保留原两条件过滤，两者输出的基因范围不再相同。
-#
-# 原书写法（已停用，勿删，便于对照或回退）：
-# count_df.filter <- count_df[
-#   rowSums(count_df) > 20 &
-#     apply(count_df, 1, function(x) all(x > 0)),
-#   , drop = FALSE
-# ]
-count_df.filter <- count_df[rowSums(count_df) > 20, , drop = FALSE]
+# 02 预过滤。默认总计数至少 21，与总计数大于 20 等价。
+keep <- retain_genes(count_df, model$prefilter)
+count_df.filter <- count_df[keep, , drop = FALSE]
 
 # 03 样本分组、协变量和比较方向已经在读取时由 validate_design 统一校验。
 if (!nrow(count_df.filter)) stop("DESeq2 预过滤后无基因，请检查计数矩阵和文库深度。")
@@ -94,6 +79,16 @@ deseq2.obj <- DESeq(deseq2.obj, parallel = threads > 1L, BPPARAM = backend)
 # normalized_counts 是通过预过滤的基因，经 DESeq2 size factor 校正后的计数。
 # size_factors.tsv 保存每个样本的校正系数；两者都不是 TPM。
 dir.create(file.path(opt$outdir, "contrasts"), recursive = TRUE, showWarnings = FALSE)
+if (length(resultsNames(deseq2.obj)) != ncol(model$matrix) ||
+    !isTRUE(all.equal(unname(as.matrix(attr(deseq2.obj, "modelMatrix"))),
+                      unname(model$matrix), check.attributes = FALSE)))
+  stop("DESeq2 拟合的模型矩阵与预检不一致。")
+write_tsv(data.frame(gene_id = rownames(count_df), total = rowSums(count_df), retained = keep),
+          file.path(opt$outdir, "gene_filter.tsv"))
+write_tsv(data.frame(sample_id = rownames(model$matrix), model$matrix, check.names = FALSE),
+          file.path(opt$outdir, "design_matrix.tsv"))
+write_tsv(data.frame(term = rownames(model$contrasts_matrix), coefficient = resultsNames(deseq2.obj),
+                     model$contrasts_matrix, check.names = FALSE), file.path(opt$outdir, "contrast_weights.tsv"))
 write_tsv(data.frame(gene_id = rownames(deseq2.obj),
                     DESeq2::counts(deseq2.obj, normalized = TRUE), check.names = FALSE),
           file.path(opt$outdir, "normalized_counts.tsv"))
@@ -112,18 +107,21 @@ for (i in seq_len(nrow(contrasts))) {
   # i 从 1 到比较表行数；drop=FALSE 保证取出的是单行数据框。
   contrast <- contrasts[i, , drop = FALSE]
   # factor 是分组列名；比较方向是 numerator 相对于 denominator。
-  # 例如 c("condition", "LL_1", "NL_1")；正 log2FC 表示 LL_1 表达更高。
+  # 例如 c("condition", "treated", "control")，正 log2FC 表示 treated 一组表达更高。
   # alpha 也用于 results() 的独立过滤优化，保持当前配置的 0.05。
+  # Numeric vectors make the tested reference levels explicit for interactions.
+  specification <- if (length(model$crossed)) unname(model$contrasts_matrix[, i]) else
+    c(contrast$factor, contrast$numerator, contrast$denominator)
   deseq2.obj.res <- results(
     deseq2.obj,
-    contrast = c(contrast$factor, contrast$numerator, contrast$denominator),
+    contrast = specification,
     alpha = opt$alpha, parallel = threads > 1L, BPPARAM = backend
   )
   # DESeq2 用行名保存基因 ID；转为 gene_id 列后才能直接输出无行名的 TSV。
   table <- data.frame(gene_id = rownames(deseq2.obj.res), as.data.frame(deseq2.obj.res), check.names = FALSE)
   # lfc_shrink：沿用上面的 results（pvalue、padj 不变），只新增收缩后的倍数列；contrast 型比较只能用 ashr。
   if (shrink) {
-    shrunk <- lfcShrink(deseq2.obj, contrast = c(contrast$factor, contrast$numerator, contrast$denominator),
+    shrunk <- lfcShrink(deseq2.obj, contrast = specification,
                         res = deseq2.obj.res, type = "ashr", quiet = TRUE)
     stopifnot(identical(rownames(shrunk), rownames(deseq2.obj.res)))
     table$log2FoldChange_shrunk <- shrunk$log2FoldChange
@@ -155,9 +153,10 @@ for (i in seq_len(nrow(contrasts))) {
   table$is_DEG_primary <- if (i %in% primary)
     classify(table$padj_primary, table$log2FoldChange)$is_DEG else NA
   write_tsv(table, file.path(opt$outdir, "contrasts", paste0(contrast$contrast_id, ".tsv")))
-  combined[[i]] <- data.frame(contrast_id = contrast$contrast_id, factor = contrast$factor,
-                              numerator = contrast$numerator, denominator = contrast$denominator,
-                              table, check.names = FALSE)
+  fields <- c("contrast_id", "factor", "numerator", "denominator")
+  if (length(model$crossed)) fields <- c(fields, "by", "at", "baseline")
+  combined[[i]] <- data.frame(contrast[rep(1, nrow(table)), fields, drop = FALSE],
+                               table, check.names = FALSE, row.names = NULL)
 }
 write_tsv(do.call(rbind, combined), file.path(opt$outdir, "de_results.tsv"))
 saveRDS(deseq2.obj, file.path(opt$outdir, "deseq2_dataset.rds"))

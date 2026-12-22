@@ -86,6 +86,31 @@ class Resources(unittest.TestCase):
                 with patch.dict(os.environ, grant, clear=True), self.assertRaises(ValueError):
                     allocation_hosts(b)
 
+    def test_internal_limits(self):
+        from lib.slurm_memory import limits, check_grant
+        b = budget("--slurm --memory-mode internal --memory-gb-per-node 4 --nodes 2")
+        self.assertNotIn("--mem=", " ".join(b.batch_command("/work", True)))
+        with self.assertRaises(ValueError):
+            budget("--slurm", slurm={"memory_mode": "guess"})
+        with patch("lib.slurm_memory._show", return_value="MinMemoryCPU=512M"):
+            self.assertEqual(check_grant(b, ["a","b"], [8,12], {"SLURM_JOB_ID":"3"}), 4096)
+            with self.assertRaises(ValueError):
+                check_grant(b, ["a","b"], [7,12], {"SLURM_JOB_ID":"3"})
+        with patch("lib.slurm_memory._show", return_value="AllocTRES=mem=100G"), self.assertRaises(ValueError):
+            check_grant(b, ["a","b"], [8,12], {"SLURM_JOB_ID":"3"})
+        with patch("lib.slurm_memory._show", side_effect=["RealMemory=8192", "RealMemory=2048"]), self.assertRaises(ValueError):
+            check_grant(b, ["a","b"], [8,12], {"SLURM_MEM_PER_NODE":"0"})
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            proc = root / "cgroup"
+            proc.write_text("0::/job_1/step_2\n")
+            step = root / "job_1/step_2"
+            step.mkdir(parents=True)
+            (step / "memory.max").write_text(str(128*1024**2))
+            (step.parent / "memory.max").write_text(str(4096*1024**2))
+            self.assertEqual(list(limits(proc, root, True)), [4096])
+            self.assertEqual(min(limits(proc, root)), 128)
+
     def test_worker_r_scratch_with_spaces(self):
         with tempfile.TemporaryDirectory() as work:
             scratch = Path(work) / "project with spaces"
@@ -175,6 +200,23 @@ class Workflow(unittest.TestCase):
         self.fixture.run_workflow("--local", "--core-only", "--cores", "3", "--memory-gb", "128")
         self.assertFalse(self.history.exists())
         self.assertEqual(json.loads(self.records()[-1].read_text())["execution"]["executor"], "local")
+
+    def test_site_managed_memory(self):
+        self.env.update(TEST_INTERNAL="1", TEST_NODE_MEMORY="2048", SBATCH_MEM_PER_NODE="999",
+                        SLURM_MEM_PER_CPU="2", SRUN_MEM_PER_GPU="3")
+        self.fixture.config["slurm"].update(memory_mode="internal", memory_gb_per_node=2)
+        res = self.fixture.config["resources"]
+        for key in res:
+            if key.endswith("_memory_mb"):
+                res[key] = 1024
+        res["sort_memory_per_thread_mb"] = 96
+        self.fixture.run_workflow("--core-only", "--wait")
+        self.assertTrue(any(a[0] == "srun" for a in self.allocations()))
+        self.assertFalse(any(x.startswith("--mem") for a in self.allocations() for x in a))
+        record = json.loads(self.records()[-1].read_text())
+        self.assertEqual(record["execution"]["memory_mode"], "internal")
+        self.env["TEST_NODE_MEMORY"] = "1024"
+        self.assertIn("仅分配", self.fixture.run_workflow("--core-only", "--wait", success=False))
 
     def test_submit_spread_noop_and_partial(self):
         self.fixture.run_workflow("--wait", "--account", "dept", "--qos", "normal")

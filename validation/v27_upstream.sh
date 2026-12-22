@@ -23,9 +23,11 @@ samples = ["S1", "S2", "S3", "S4"]
 
 def setup(project):
     subprocess.run(["bash", "new_project.sh", project], check=True)
+    shutil.copyfile(root / "config/contrasts.example.tsv", project / "contrasts.tsv")
     config = project / "config.yaml"
     cfg = yaml.safe_load(config.read_text())
     cfg.update(project_id="synthetic", library_type="FR", bam_index_format="csi")
+    cfg["fastp"]["detect_adapter_for_pe"] = False
     cfg["reference"].update(genome="genome.fa", annotation="genes.gff3")
     cfg["resources"].update(cores=2, total_memory_gb=8, tmp_dir="tmp", index_memory_mb=2000,
                             align_memory_mb=2000, counts_memory_mb=2048, sort_memory_per_thread_mb=512)
@@ -58,6 +60,7 @@ def setup(project):
 
 
 def run(project):
+    shutil.copyfile(root / "config/contrasts.example.tsv", project / "contrasts.tsv")
     config = project / "config.yaml"
     targets = ["results/quanti/genes.counts.tsv"] + [f"results/aligned/{s}.bam.csi" for s in samples]
     result = subprocess.run(["snakemake", *targets, "--snakefile", root / "Snakefile",
@@ -72,6 +75,9 @@ def run(project):
     with (project / targets[0]).open() as f:
         row, = csv.DictReader(f, delimiter="\t")
     assert row["gene_id"] == "g1", row
+    for sample in samples:
+        log = (project / f"logs/{sample}.fastp.log").read_text()
+        assert "--detect_adapter_for_pe" not in log and "--adapter_sequence auto" in log
     reference = project / "results/reference"
     for name in ["selected_transcripts.tsv", "protein_selection.tsv"]:
         with (reference / name).open() as f:
@@ -88,7 +94,7 @@ def timestamps(project):
             for sample in samples}
 
 
-with tempfile.TemporaryDirectory(prefix="rnaseq-v26-") as directory:
+with tempfile.TemporaryDirectory(prefix="rnaseq-v27-") as directory:
     project, fresh = Path(directory) / "project", Path(directory) / "fresh"
     setup(project)
     original = run(project)

@@ -51,7 +51,7 @@ run_overlap <- function(options) {
   modes <- c("all", "up", "down")
   masks <- vapply(seq_len(2^length(ids) - 1L), function(i) paste0(rev(as.integer(intToBits(i))[seq_along(ids)]), collapse = ""), "")
   readable_names <- named_region_files(masks, ids)
-  direction <- data[match(ids, data$contrast_id), c("contrast_id", "numerator", "denominator"), drop = FALSE]
+  direction <- data[match(ids, data$contrast_id), intersect(c("contrast_id", "numerator", "denominator", "by", "at", "baseline"), names(data)), drop = FALSE]
   eligible <- !is.na(data$padj) & !is.na(data[[lfc_col]]) & data$padj < options$padj & abs(data[[lfc_col]]) >= options[["min-abs-log2fc"]]
   for (mode in modes) {
     destination <- file.path(outdir, mode)

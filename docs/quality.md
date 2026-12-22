@@ -1,4 +1,4 @@
-# v26 运行与结果质量核验
+# v27 运行与结果质量核验
 
 多节点作业请先确认 Slurm 已运行结束。直接提交后返回作业 ID 只说明已入队。可用 `--wait` 接收退出状态。每次运行的 `manifest.json` 记录执行方式和分配预算。多节点的 `steps.jsonl` 逐次记录作业步、运行节点、线程、申请内存、耗时和返回码。重试过的同一任务可能有多条记录。资源申请值与实际内存峰值应分开核对。详见 [Slurm 指南](slurm.md)。
 
@@ -31,7 +31,13 @@ bash check_quality.sh --core-only --config /path/to/project/config.yaml
 - 默认分别读取每个样本原始和清洗后 FASTQ 的前 10,000 对，检查四行格式、序列与质量长度、配对 ID 及常见端标记。将 `quality.fastq_pairs` 设为 `0` 可完整读取并核对 fastp 总数。报告中 `prefix only` 表示只检查了开头，无法排除尾部损坏。检查需要 FASTQ 文件可读。
 - 核对 counts、TPM、标准化矩阵和 PCA 的样本身份，并逐样本核对 counts 总和与 featureCounts 的 Assigned。检查差异总表中的比较方向和基因集合，按 `differential_expression` 的 `alpha`、`min_abs_log2fc` 和 `lfc_source` 核对每个比较的差异标记及上下调数。若可检验基因全部达到或均未达到 padj 阈值会提醒复核。若整个比较都没有有效 padj 则判为 FAIL。
 - PCA 坐标表为空，或某坐标偏离全体样本中位数超过 3 倍缩放 MAD（1.4826 × MAD，MAD 为零时跳过该轴），均会给出警告。处理组之间的真实差异也可能导致坐标极端。
-- 完整模式分别核对两套 eggNOG 查询 ID 与蛋白映射，比较 EggNOG、GO、KEGG KO、KEGG Pathway 和 COG 的覆盖率。差值是第 7 版减第 5 版，仅供核对覆盖范围，不能据此判断注释正确性。
+- 完整模式仅核对 `annotation_mode` 选中的 eggNOG 库。`none` 跳过，单库只报告该库，双库时比较 EggNOG、GO、KEGG KO、KEGG Pathway 和 COG 的覆盖率。双库的差值是第 7 版减第 5 版，仅供核对覆盖范围，不能据此判断注释正确性。
 - 仅当配置开启相应分支时，核对 ORA 的 3 个方向 × 4 种集合、汇总表中背景和前景数量的大小关系、前景与检验结果的行数，以及 WGCNA 排除样本后的实际样本集、性状、模块大小、关联表和软阈值诊断。空前景或没有可检验条目会提醒复核。结果表格一致性检查不替代统计模型审查或生物学验证。
 
 开发回归命令为 `.pixi/envs/workflow/bin/python validation/quality_checks.py`，使用独立临时项目中的合成数据。
+
+核验会比较近期核心或完整记录与当前输入的摘要，并核对参考和每对读段的路径、大小、修改时间。大文件未自动计算内容摘要。同路径、同大小且时间戳不变的内容替换需要外部校验文件才能发现。
+
+## 将质检状态写入离线报告
+
+在项目目录运行 `bash pipeline/run.sh --config config.yaml --report-only`。只有核验时间、模式及输入摘要与本次分析相符时，`final_results/report.html` 才会显示本次质量核验状态并收录 `01_QC/quality.tsv`。任何样本、比较或配置修改都应先重新运行分析及核验。核验未通过时应先检查问题，再解释结果。

@@ -7,6 +7,9 @@ config=$3
 pixi=$4
 python=$5
 tmp_dir=$6
+if (( ${7:-0} > 0 )); then
+    "$python" "$root/scripts/lib/slurm_memory.py" "$7" probe
+fi
 mkdir -p -- "$tmp_dir"
 for file in "$root/Snakefile" "$root/pixi.lock" "$config"; do
     if [[ ! -r "$file" ]]; then

@@ -22,7 +22,7 @@ class ProjectChecks(unittest.TestCase):
         self.report = self.results / "quality"
         self.config = {
             "samples": "meta data/reads.tsv", "contrasts": "meta data/comparisons.tsv",
-            "bam_index_format": "bai", "quality": {"fastq_pairs": 0},
+            "bam_index_format": "bai", "annotation_mode": "both", "quality": {"fastq_pairs": 0},
         }
         self.samples = [f"S{i:02d}" for i in range(16)]
         self.log = self.project / ".snakemake/log/current.snakemake.log"
@@ -101,6 +101,28 @@ class ProjectChecks(unittest.TestCase):
         self.assertEqual(len(rows), 5)
         self.assertEqual(float(rows[0]["delta_7_minus_5"]), 0.5)
         self.assertIn("up=1 down=0", (self.report / "quality.tsv").read_text())
+
+    def test_coverage_respects_annotation_selection(self):
+        for source in ("eggnog5", "eggnog7", "none"):
+            with self.subTest(source=source):
+                self.config["annotation_mode"] = source
+                self.snapshot()
+                absent = []
+                for name in ("eggnog5", "eggnog7"):
+                    if name != source:
+                        directory = self.results / "annotations" / name
+                        directory.rename(self.project / name)
+                        absent.append(directory)
+                self.invoke("--strict")
+                with (self.report / "eggnog_comparison.tsv").open() as stream:
+                    coverage = list(csv.DictReader(stream, delimiter="\t"))
+                self.assertEqual(len(coverage), 0 if source == "none" else 5)
+                for row in coverage:
+                    self.assertEqual(row["delta_7_minus_5"], "")
+                    self.assertTrue(row[source + "_genes"])
+                    self.assertEqual(row[absent[0].name + "_genes"], "")
+                for directory in absent:
+                    (self.project / directory.name).rename(directory)
 
     def test_stale_ids_and_error_after_completion(self):
         self.log.write_text("Nothing to be done\nWorkflowError: failed\n")

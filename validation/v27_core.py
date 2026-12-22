@@ -1,6 +1,6 @@
 """Exercise run.sh --core-only with real tools and seeded synthetic paired reads.
 
-Run .pixi/envs/workflow/bin/python validation/v26_core.py.
+Run .pixi/envs/workflow/bin/python validation/v27_core.py.
 Use --project <new directory> to retain the project for manual inspection.
 """
 import argparse
@@ -10,6 +10,8 @@ import json
 import math
 from pathlib import Path
 import random
+import re
+from urllib.parse import unquote
 from statistics import median
 import subprocess
 import tempfile
@@ -22,7 +24,7 @@ GENES = [f"g{i:04d}" for i in range(1500)]
 CONTRAST = "treated_vs_control"
 
 
-def setup(project):
+def setup(project, *, samples=SAMPLES, genes=GENES, seed=25):
     subprocess.run(["bash", ROOT / "new_project.sh", project], check=True)
     config = project / "config.yaml"
     cfg = yaml.safe_load(config.read_text())
@@ -36,18 +38,18 @@ def setup(project):
     config.write_text(json.dumps(cfg, indent=2) + "\n")
     (project / "samples.tsv").write_text(
         "sample_id\tread1\tread2\tcondition\tbiological_id\n" +
-        "".join(f"{s}\t{s}_1.fq\t{s}_2.fq\t{g}\tid_{s}\n" for s, g in SAMPLES.items()))
+        "".join(f"{s}\t{s}_1.fq\t{s}_2.fq\t{g}\tid_{s}\n" for s, g in samples.items()))
     (project / "contrasts.tsv").write_text(
         "contrast_id\tfactor\tnumerator\tdenominator\n" + f"{CONTRAST}\tcondition\ttreated\tcontrol\n")
 
     # Non-overlapping, single-exon genes with valid coding sequences.
-    rng = random.Random(25)
+    rng = random.Random(seed)
     codons = [a+b+c for a in "ACGT" for b in "ACGT" for c in "ACGT" if a+b+c not in {"TAG", "TGA", "TAA"}]
-    sequences = ["ATG" + "".join(rng.choices(codons, k=158)) + "TAA" for _ in GENES]
+    sequences = ["ATG" + "".join(rng.choices(codons, k=158)) + "TAA" for _ in genes]
     with (project / "genome.fa").open("w") as fasta, (project / "genes.gff3").open("w") as gff:
         fasta.write(">chr1\n")
         gff.write("##gff-version 3\n")
-        for i, (gene, seq) in enumerate(zip(GENES, sequences)):
+        for i, (gene, seq) in enumerate(zip(genes, sequences)):
             fasta.write(seq + "N"*80 + "\n")
             attrs = [("gene", f"ID=gene:{gene};gene_id={gene}"),
                      ("mRNA", f"ID=t{i};Parent=gene:{gene};gene_id={gene}"),
@@ -58,10 +60,10 @@ def setup(project):
 
     # Inject reciprocal sixfold effects in 100 genes each. Gamma noise gives
     # nonzero within-condition variance, including for the 1,300 null genes.
-    means = [rng.uniform(8, 24) for _ in GENES]
+    means = [rng.uniform(8, 24) for _ in genes]
     reverse = str.maketrans("ACGT", "TGCA")
     totals = {}
-    for s, group in SAMPLES.items():
+    for s, group in samples.items():
         total = 0
         with (project / f"{s}_1.fq").open("w") as left, (project / f"{s}_2.fq").open("w") as right:
             for i, seq in enumerate(sequences):
@@ -94,6 +96,38 @@ def check_primary_bh(table):
         assert row["is_DEG_primary"] == str(hit).upper()
 
 
+def check_export(project, table):
+    final = project / "final_results"
+    report = (final / "report.html").read_text()
+    info = json.loads((final / "manifest.json").read_text())
+    assert info["scope"] == "core" and info["generator"] == "plant-rnaseq-v27"
+    assert not (final / "05_Annotation").exists()
+    for resource in re.findall(r'(?:href|src)="([^"]+)"', report):
+        if resource != "data:," and not resource.startswith("#"):
+            assert unquote(resource) in info["files"], resource
+    for name, checksum in info["files"].items():
+        assert not name.endswith((".bam", ".rds", ".fq", ".fq.gz", ".fastq.gz"))
+        assert sha256((final / name).read_bytes()).hexdigest() == checksum
+    assert len(rows(final / "12_Statistics/samples.tsv")) == len(SAMPLES)
+    base = final / "04_DEG" / CONTRAST
+    assert table == rows(base / "tested_genes.tsv")
+    summary, = rows(base / "summary.tsv")
+    for key in ("up", "down", "all"):
+        directions = ("up", "down") if key == "all" else (key,)
+        expected = {r["gene_id"] for r in table if r["regulation"] in directions}
+        selected = rows(base / (key + ".tsv"))
+        assert len(selected) == len(expected) and {row["gene_id"] for row in selected} == expected
+        assert len(selected) == sum(int(summary[k]) for k in directions)
+    for title in ("volcano", "heatmap"):
+        assert (base / (title + ".png")).read_bytes().startswith(b"\x89PNG")
+        assert (base / (title + ".pdf")).read_bytes().startswith(b"%PDF")
+        assert "<svg" in (base / (title + ".svg")).read_text()
+    heatmap = rows(base / "heatmap.zscore.tsv")
+    assert len(heatmap) == 40 and set(heatmap[0]) == set(SAMPLES) | {"gene_id"}
+    for row in heatmap:
+        assert abs(sum(float(row[s]) for s in SAMPLES)) < 1e-8
+
+
 def check_results(project, totals):
     out = project / "results"
     assert not (out / "annotations").exists()
@@ -108,6 +142,7 @@ def check_results(project, totals):
     table = rows(out / f"de/contrasts/{CONTRAST}.tsv")
     assert len(table) == len(GENES)
     check_primary_bh(table)
+    check_export(project, table)
     by_gene = {r["gene_id"]: r for r in table}
     for genes, direction, sign in ((GENES[:100], "up", 1), (GENES[100:200], "down", -1)):
         lfc = median(float(by_gene[g]["log2FoldChange"]) for g in genes)
@@ -150,6 +185,10 @@ def run(project):
             assert "Nothing to be done" in log.read_text()
             assert before == check_results(project, totals)
     check_quality(project)
+    subprocess.run(["bash", ROOT / "run.sh", "--config", config, "--report-only"], cwd=project, check=True)
+    final = project / "final_results"
+    assert "本次质量核验 PASS" in (final / "report.html").read_text()
+    assert (final / "01_QC/quality.tsv").read_bytes() == (project / "results/quality/quality.tsv").read_bytes()
     print("[PASS] Core from synthetic FASTQ through MultiQC, counts, DESeq2, PCA, provenance, no-op and QC")
 
 

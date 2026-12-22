@@ -1,4 +1,4 @@
-# v26 单节点与 Slurm 多节点运行指南
+# v27 单节点与 Slurm 多节点运行指南
 
 同一个项目只启动一次 `run.sh`。默认 `local` 在当前节点内并行。选择 `slurm` 后，一个 Snakemake 主控管理整个项目，在同一次 Slurm 资源分配内将就绪的任务送往不同节点。两种方式使用同一套规则、样本表和分析参数。
 
@@ -27,7 +27,7 @@ bash run.sh --config "$CFG" --core-only --slurm \
   --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256
 ```
 
-`--core-only` 覆盖双端读段至 MultiQC、定量和差异分析。完整运行需准备两套 eggNOG 库及物种信息，预检和提交时都去掉 `--core-only`。复用已有结果做局部分析时，替换成一个对应的 [模块参数](../MODULE_INTERFACE.md)。
+`--core-only` 覆盖双端读段至 MultiQC、定量和差异分析。完整运行按 `annotation_mode` 和各模块开关执行，预检和提交时都去掉 `--core-only`。复用已有结果做局部分析时，替换成一个对应的 [模块参数](../MODULE_INTERFACE.md)。
 
 直接提交默认在 `sbatch` 接受作业后返回，终端显示作业 ID。加 `--wait` 后控制终端等待作业结束并取得退出状态。`--dry-run` 无需 Slurm 命令，仍会检查输入和设计，可能写入 `.snakemake`，不申请资源、不运行计算任务、不生成正式运行记录。正式提交后请保持项目和输入不变。启动时若发现配置文件在排队期间发生变化，作业会停止。
 
@@ -41,6 +41,7 @@ slurm:
   nodes: 2
   cpus_per_node: 64
   memory_gb_per_node: 256
+  memory_mode: explicit
   time: "24:00:00"
   partition: null
   account: null
@@ -52,7 +53,8 @@ slurm:
 |---|---|---|
 | `slurm.nodes` | `--nodes` | 一次申请的同规格节点数，可设为 1 |
 | `slurm.cpus_per_node` | `--cpus-per-node` 或 `--cores-per-node` | 每节点的 Slurm CPU 数，实际对应物理核或硬件线程由集群配置决定 |
-| `slurm.memory_gb_per_node` | `--memory-gb-per-node` | 每节点 GiB，乘 1024 后按整数 MiB 申请 |
+| `slurm.memory_gb_per_node` | `--memory-gb-per-node` | 每节点 GiB，乘 1024 后按整数 MiB 核算 |
+| `slurm.memory_mode` | `--memory-mode` | `explicit` 显式申请，`internal` 采用站点默认配额 |
 | `slurm.time` | `--time` | 时间上限，YAML 时间用引号，null 沿用集群默认值 |
 | `slurm.partition`、`account`、`qos` | `--partition`、`--account`、`--qos` | 按站点要求填写，null 省略对应选项 |
 | `slurm.retries` | `--retries` | 失败任务在本次分配内额外重试的次数，默认 0。超过时限、作业取消或节点故障导致整份分配结束后需重新提交 |
@@ -66,17 +68,28 @@ bash run.sh --config "$CFG" --core-only --local --cores 64 --memory-gb 256
 
 `--cores` 和 `--memory-gb` 是 local 模式的总预算，对应 `resources.cores` 与 `resources.total_memory_gb`。多节点模式使用每节点参数。在 Slurm 分配中启用 `--local` 仍然只会使用当前节点。
 
+### 集群自动分配内存时
+
+若站点禁止传入显式内存申请，请用 `--memory-mode internal` 或替换配置中的 `memory_mode`。下例把每节点计算任务总预算限制为 200 GiB，实际站点配额须至少达到这个值。每条规则的 `*_memory_mb` 仍用于并发核算。先试 `--dry-run`，正式运行时去掉该选项。
+
+```bash
+bash run.sh --config "$CFG" --core-only --slurm --nodes 2 --cpus-per-node 64 \
+  --memory-mode internal --memory-gb-per-node 200 --dry-run
+```
+
+这种模式下，提交、共享路径检查和计算步骤均省略内存申请参数。流程核对 Slurm 分配信息与可见的 cgroup 上限。配额未知或不足时停止。内部预算控制同时调度的任务，并不会在操作系统中设置新的硬限制。预检不能代替获得资源后对实际配额的核实。手动提交可用 [自动配额模板](../templates/submit_internal.slurm)。
+
 ## 4. 已有 sbatch 或 salloc 分配
 
 若站点要求先写提交脚本，可复制 [单节点模板](../templates/submit_run.slurm) 或 [多节点模板](../templates/submit_multinode.slurm)，修改 `#SBATCH` 参数、项目目录和源码目录，再执行 `sbatch submit_multinode.slurm`。模板从环境读取节点数、每任务 CPU 和每节点内存。多节点模板采用每节点一个分配任务，配合 `--cpus-per-task` 申请整台节点所需 CPU。
 
-- 已进入 `sbatch` 脚本或 `salloc` 控制 shell 时，执行同一条 `bash run.sh ... --slurm` 命令会复用当前作业。节点数要与分配一致，每台机器实际 CPU 和内存需达到配置的预算，建议明确指定 `--mem`。分区、账户、QOS 和时限在申请时决定。
+- 已进入 `sbatch` 脚本或 `salloc` 控制 shell 时，执行同一条 `bash run.sh ... --slurm` 命令会复用当前作业。节点数要与分配一致，每台机器实际 CPU 和内存需达到配置的预算，按站点规定选择显式或内部内存模式。分区、账户、QOS 和时限在申请时决定。
 - **只启动一个主控。** 避免使用 `srun -n 2 bash run.sh ...`，也不要在同一工作目录重复提交。多进程主控可能争用同一项目锁。若原作业失败，确认它已退出后再用原命令续跑。
 - `--wait` 只影响新提交的 `sbatch`。已有分配内部会等待 Snakemake 运行完成。
 
 ## 5. 资源怎么算
 
-Snakemake 看到所有节点的总线程和总内存，单个线程并行程序最多使用一台节点的 CPU。执行器将每项任务的线程与内存在同一节点上同时预留，找不到能容纳该任务的单台机器时等待其他任务释放资源。执行时使用 `srun --exact --exclusive --nodes=1 --ntasks=1`，指定目标节点、线程和内存。只有满足输入依赖的任务才会运行。
+Snakemake 看到所有节点的总线程和总内存，单个线程并行程序最多使用一台节点的 CPU。执行器将每项任务的线程与内存在同一节点上同时预留，找不到能容纳该任务的单台机器时等待其他任务释放资源。执行时使用 `srun --exact --exclusive --nodes=1 --ntasks=1`，指定目标节点和线程，显式模式还会指定内存。只有满足输入依赖的任务才会运行。
 
 以模板中单样本比对与排序合计 16 线程、65536 MiB（64 GiB）为例。若没有其他任务占用预算，估算并发上限如下。
 
@@ -106,7 +119,7 @@ bash check_quality.sh --core-only --strict /shared/project
 直接提交的主日志在 `logs/slurm-<jobid>.log`。手写脚本以其 `#SBATCH --output` 为准。各分析工具的日志沿用 `logs/`。Snakemake 的 `localrule` 字样指主控在当前分配内调度，实际落点见 `[Slurm ...]` 行和任务记录。
 
 - `results/provenance/<run-id>/manifest.json` 记录作业 ID、分区、主机列表、每节点及总预算、配置快照、软件版本和最终状态。
-- 同目录的 `steps.jsonl` 每行记录一次计算尝试，包括规则、对应工具日志、目标主机、实际 worker、Slurm 作业步、线程、申请内存、耗时和返回码。无任务的续跑不会重复执行已完成的步骤。主控的汇总规则和共享路径检查不计入计算记录。内存字段为请求值，实际峰值需查看站点统计。
+- 同目录的 `steps.jsonl` 每行记录一次计算尝试，包括规则、对应工具日志、目标主机、实际 worker、Slurm 作业步、线程、申请内存、耗时和返回码。无任务的续跑不会重复执行已完成的步骤。主控的汇总规则和共享路径检查不计入计算记录。内存字段为规则预算，实际峰值需查看站点统计。
 - 检查完整分析时去掉 `--core-only`。局部模式只检查或生成相应分支需要的结果。运行记录包含路径和样本信息，请只在授权范围内共享。
 - 如果某节点看不到工具、共享路径或本地盘，先修复该节点的访问问题。若作业因硬件或时限被强制终止，查看 `squeue` 和日志确认旧进程已退出，核对项目完整性后续跑。不要用 `--force-all` 代替普通续跑。
 

@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
+import csv
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,31 @@ def file_id(path):
     except OSError:
         info["unavailable"] = True
     return info
+
+
+def study_files(project, cfg):
+    """Record the role, target, size and modification time of each large input."""
+    info = {}
+    for key in ("genome", "annotation", "protein", "protein_map"):
+        if cfg["reference"].get(key):
+            info[key] = file_id(resolve(project, cfg["reference"][key]))
+    sheet = resolve(project, cfg["samples"])
+    if sheet.is_file():
+        with sheet.open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream, delimiter="\t"):
+                for mate in ("read1", "read2"):
+                    if row.get("sample_id") and row.get(mate):
+                        key = f"{row['sample_id']}.{mate}"
+                        info[key] = file_id(resolve(project, row[mate]))
+    return info
+
+
+def input_changes(project, cfg, snapshot):
+    if "study_files" not in snapshot:
+        return []
+    previous = snapshot["study_files"]
+    current = study_files(project, cfg)
+    return sorted(key for key in previous.keys() | current.keys() if previous.get(key) != current.get(key))
 
 
 def software(root):
@@ -78,7 +104,11 @@ def record_run(root, cfg_path, cfg, mode, cores, memory, force, execution=None):
     for key in ("genome", "annotation", "protein", "protein_map"):
         if cfg["reference"].get(key):
             state["references"][key] = file_id(resolve(project, cfg["reference"][key]))
-    for source in ("eggnog5", "eggnog7"):
+    if mode in ("core", "all"):
+        state["study_files"] = study_files(project, cfg)
+    from .annotation_plan import configure
+    state["annotation_sources"] = configure(cfg, mode)
+    for source in state["annotation_sources"]:
         if not (cfg.get(source) or {}).get("database_dir"):
             continue
         folder = resolve(project, cfg[source]["database_dir"])

@@ -1,4 +1,4 @@
-"""Check a completed v26 project without invoking Snakemake."""
+"""Check a completed v27 project without invoking Snakemake."""
 import argparse
 import csv
 import hashlib
@@ -12,7 +12,8 @@ from pathlib import Path
 
 import yaml
 
-from lib.provenance import resolve
+from lib.provenance import resolve, input_changes
+from lib.annotation_plan import configure
 from lib.quality import QualityChecks, identities, require, table
 
 
@@ -84,6 +85,8 @@ def provenance(report, hashes, core_only):
         if record["mode"] in ("core", "all") and record["status"] == "success":
             require(isinstance(record["sha256"], dict), f"invalid hashes in {path}")
             different = [key for key, value in hashes.items() if record["sha256"].get(key) != value]
+            if not different:
+                different = input_changes(report.results.parent, report.config, record)
             if not core_only and record["mode"] == "core":
                 report.add("provenance", path.parent.name, "WARNING", "latest successful run covers core only")
             if different:
@@ -148,6 +151,8 @@ def main():
         paths[key] = resolve(path.parent, config.get(key, key + ".tsv"))
     samples = read_design(paths["samples"], "sample_id", ("read1", "read2", "condition"))
     contrasts = read_design(paths["contrasts"], "contrast_id", ("factor", "numerator", "denominator"))
+    if quality and not args.core_only:
+        configure(config, "all")
     report = QualityChecks(path.parent / "results", config, samples, contrasts)
     check_core(report)
     if quality:

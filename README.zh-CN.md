@@ -1,55 +1,120 @@
-# 植物转录组 RNA-seq 流程 v26
+# 植物转录组 RNA-seq 流程 v27
 
 英文总览见 [README.md](README.md)。本页为完整中文说明。
 
-## 单节点与 Slurm 多节点
+## 一个项目一份源码
 
-v26 默认在当前节点运行。选择 `--slurm` 后，一个 Snakemake 主控在同一次分配里给不同节点派发任务。两种运行方式使用相同的样本表、分析参数和结果目录。完整设置见 [Slurm 多节点指南](docs/slurm.md)。
+每个项目只分析一套参考基因组。源码放在项目的 `pipeline/`，项目根目录保存 `config.yaml`、`samples.tsv` 和 `contrasts.tsv`。换植物时用同一发行包新建项目，在配置中换参考和物种相关参数，按实际实验填写样本和比较。无需改源码、维护物种列表、安装旧版本或复制旧项目结果。
 
-```bash
-# 从已配置好本版环境和项目的提交节点启动
-CFG=/shared/project/config.yaml
-bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only --dry-run
-bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only
-```
+### 已有测序数据目录
 
-两台节点各 64 CPU、256 GiB。若每个样本的比对与排序申请 16 CPU、64 GiB，且没有其他任务占用，最多可同时比对 8 个样本。按实际资源修改示例，使用 `--partition` 指定分区，使用 `--wait` 等待完成。节点之间须共享项目、源码、环境和输入文件。完整运行请配置两套注释库并去掉 `--core-only`。在已分配的单台机器用 `--local --cores 64 --memory-gb 256` 明确指定本地运行。
-
-```mermaid
-flowchart TD
-    A["run.sh · 一个项目一个主控"] --> B["local · 当前机器"]
-    A --> C["slurm · 一次资源分配"]
-    C --> D["节点 1 · 64 CPU / 256 GiB"]
-    C --> E["节点 2 · 64 CPU / 256 GiB"]
-    D --> F["共享项目目录"]
-    E --> F
-    B --> F
-    F --> G["全部样本就绪后统一计数和建模"]
-```
-
-[历史分析路线图（v24）](docs/assets/plant_rnaseq_workflow_zh.png) · [v26 模块与输入要求](MODULE_INTERFACE.md)
-
-## v26 独立运行
-
-在新的可写目录检出 v26 或解压源码。使用本版附带的模板和锁文件创建新项目。可复用原始测序数据、参考文件和对应的官方数据库。无需旧版源码、环境、索引或中间结果。保留原项目以便比对。
+在包含原始数据的目录执行以下命令。首次初始化只需 Bash、Python 3 与 Git。已下载压缩包的用户可直接将解压后的源码目录命名为 `pipeline`，省略克隆步骤。
 
 ```bash
-bash install_envs.sh --locked
-bash check_envs.sh
-bash new_project.sh /path/to/project
-# 编辑项目中的 config.yaml、samples.tsv、contrasts.tsv，核对建库方向与分组
-bash run.sh --config /path/to/project/config.yaml --core-only --dry-run
-bash run.sh --config /path/to/project/config.yaml --core-only
-bash check_quality.sh --core-only /path/to/project
+cd /data/experiment
+git clone --depth 1 --branch v27 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
+bash pipeline/new_project.sh --existing . --dry-run
+bash pipeline/new_project.sh --existing .
 ```
 
-核心流程从双端 FASTQ 运行至差异分析，保留模板中的其他配置段即可。完整流程须填写两个 eggNOG 数据库、物种和 OrgDB 信息，运行时去掉 `--core-only`。
+原有数据可保留在各自子目录。`--existing` 先校验发布文件，再补齐缺失的项目文件。若源码被修改或下载不完整，初始化会停止。现有配置会保留，请核对其字段和版本。预览初始化使用 `--dry-run`，不会写文件。
 
-- 样本表明确指定 R1、R2 及实验组。仅在确认文件名规则后开启 `metadata.allow_inferred_groups`。交换读段顺序会重建受影响的清洗、比对、计数和依赖结果。外源蛋白映射必须能对应计数所用的基因和选定转录本。
-- 建模前检查分组、重复、混杂和设计矩阵秩。正 log2FC 表示分子组较高。差异表区分 `significant`、`is_DEG` 与 `regulation`，保留原始及可选收缩值。可用 `primary_comparisons` 预先指定联合 BH 校正范围。各下游模块的阈值应逐项核对。
-- 单比较和交集富集均要求背景基因的 padj 和所选 log2FC 有限。汇总表列出未匹配 ID 及匹配后无对应注释的数量。WGCNA 默认按 signed 扫描和建网，自动选幂要求两者一致。`assess_stability` 在固定模块成员的前提下逐个去掉样本，评估模块特征向量的稳定性。
-- 正式运行 Snakemake 的配置快照、输入表、锁文件摘要、工具版本、参考文件及数据库信息见项目内 `results/provenance/`。建议填写各 `release`，这些记录可能包含私有路径及样本信息。详见[质量核验](docs/quality.md)和[测试说明](validation/README.md)。
+### 新建空白项目
 
+在已下载的源码目录运行以下命令。选择这条路径即可，无需重复上面的初始化。
+
+```bash
+bash new_project.sh /data/experiment
+cd /data/experiment
+```
+
+程序按 `SHA256SUMS.txt` 校验并复制发布文件到 `pipeline/`，排除本地环境、结果、日志、私有配置及 Git 历史。样本表和比较表只有表头。默认配置保留参数，长注释见 [完整中文模板](config/config.example.yaml)。初始化时加 `--full-comments` 可保留完整注释。
+
+### 安装、填表与启动
+
+以下命令从项目目录执行。需 Linux x86_64 及 [Pixi](https://pixi.sh/)，可用 `PIXI_BIN` 指定程序路径。首次安装需要联网。
+
+```bash
+bash pipeline/install_envs.sh --locked
+bash pipeline/check_envs.sh
+bash pipeline/metadata.sh --config config.yaml --discover --raw-dir . --dry-run
+bash pipeline/metadata.sh --config config.yaml --discover --raw-dir .
+```
+
+1. 在 `config.yaml` 填写项目名、实际建库方向、`reference.genome`、`reference.annotation` 和资源预算。基因组与 GFF3/GTF 必须匹配。路径相对于配置文件所在目录解析。核对 fastp 日志和建库接头。若高丰度转录本被误推断为接头，可设 `fastp.detect_adapter_for_pe: false` 关闭额外推断，仍保留重叠修剪。
+2. 核对 `metadata/samples.draft.tsv`，补充真实分组和协变量后将确认内容保存为 `samples.tsv`。可直接手填，跳过发现命令。自动发现递归识别双端命名，默认留空 `condition`。缺端、重复使用或多条候选会中止。技术 lane 请先按生物样本合并。示例见 [文件名及分组](config/README.md#fastq-discovery)。
+3. 在 `contrasts.tsv` 填写确实需要的比较。分子相对分母的正效应表示上调。要判断不同材料随时间的变化是否不同，请使用 [交互设计](#交互设计)，不能仅比较两个显著基因名单。
+4. 核对 `resources` 的各规则内存。下面示例使用已分配的单节点资源，按实际调整。检查通过再运行。最后两条命令进行独立质量检查并将本次结论写入汇总报告。
+
+```bash
+bash pipeline/run.sh --config config.yaml --core-only --local --cores 64 --memory-gb 256 --dry-run
+bash pipeline/run.sh --config config.yaml --core-only --local --cores 64 --memory-gb 256
+bash pipeline/check_quality.sh --config config.yaml --core-only
+bash pipeline/run.sh --config config.yaml --report-only
+```
+
+`--core-only` 从双端 FASTQ 跑到表达矩阵、样本关系与差异分析。去掉该选项可运行配置中启用的全部模块，质检也要选择相同范围。默认 `annotation_mode: none`。有匹配数据库时可以选 `eggnog5`、`eggnog7` 或 `both`，并补齐所选库路径、物种分类和 OrgDB 信息。依赖注释的富集、通路和 Hub 分析需要先启用注释。只做 WGCNA 建网可保持 Hub 关闭。
+
+### 交互设计
+
+`~ condition` 适用于单因素比较。加性设计可写 `~ batch + condition`。两因素实验可用 `~ genotype * time`，见 [样本示例](config/samples.interaction.example.tsv) 和 [比较示例](config/contrasts.interaction.example.tsv)。比较表中 `factor=time`、`numerator=late`、`denominator=early`、`by=genotype` 时有两种读法。
+
+| at | baseline | 在 log2 尺度上估计的效应 |
+| --- | --- | --- |
+| B | 留空 | B 晚期 − B 早期 |
+| B | A | (B 晚期 − B 早期) − (A 晚期 − A 早期) |
+
+同一个体跨时间重复取样时，应记录全局唯一的个体编号。对于个体嵌套在材料内的完整配对，可设 `design: '~ subject + genotype * time'`、`biological_unit: subject`、`paired_within: time`。该模型支持材料内的时间变化及变化之差。不同时间点若取自独立植株，不能仅按相同重复号配对。预检会检查独立重复、混杂、设计矩阵秩和剩余自由度。每组两个独立重复是默认下限，仍须评估统计功效。
+
+`differential_expression.prefilter` 可按总计数、达到指定计数的样本数过滤或关闭预过滤。默认总计数 ≥ 21。保留原始 log2FC 和可选收缩值。每个比较默认按 `padj < 0.05` 且 `|log2FC| ≥ 1` 选 DEG。`primary_comparisons` 可预先指定跨比较的联合 BH 校正范围，另输出 `padj_primary`。逐比较图表和下游模块不会自动切换至联合校正。
+
+### Slurm 多节点
+
+同一项目只启动一次。各节点须以相同的绝对路径访问源码、环境、输入及项目输出。以下示例用两台节点，每台 64 CPU、256 GiB。样本间并行，全部 BAM 就绪后统一计数与建模。
+
+```bash
+bash pipeline/run.sh --config config.yaml --core-only --slurm \
+  --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --memory-mode internal --dry-run
+```
+
+核对后把 `--dry-run` 换成 `--wait` 提交并等待完成。`internal` 适用于禁止显式申请内存的集群，流程按内部预算限制并发并检查站点实际配额。默认 `explicit` 会显式向 Slurm 申请内存。详见 [Slurm 指南](docs/slurm.md)。
+
+### 首先看哪些结果
+
+```text
+experiment/
+├── pipeline/                 本项目独立源码与安装的环境
+├── config.yaml
+├── samples.tsv
+├── contrasts.tsv
+├── metadata/                 可选草稿
+├── logs/
+├── results/                  完整分析、中间产物、质量核验与运行记录
+└── final_results/
+    ├── report.html           离线打开，检索比较、浏览图和表
+    ├── README.txt
+    ├── manifest.json         来源和文件校验值
+    ├── 01_QC/
+    ├── 02_Expression/
+    ├── 03_Sample_relationship/
+    ├── 04_DEG/<比较名>/      tested_genes、all、up、down、summary、火山图、热图
+    ├── 05_Annotation/        按选中的数据库分开保存
+    ├── 06_Venn_UpSet/
+    ├── 07_GO_KEGG/
+    ├── 08_GSEA_GSVA/
+    ├── 09_Pathways/
+    ├── 10_WGCNA/
+    ├── 11_Hub_genes/
+    └── 12_Statistics/        比较与样本汇总、过滤、设计矩阵和比较权重
+```
+
+`05` 至 `11` 只汇总当前启用且产出文件的模块。`tested_genes.tsv` 包括预过滤后进入模型的基因，部分行的 padj 可能为 NA。`all.tsv` 仅含通过当前阈值的 DEG，`up.tsv` 与 `down.tsv` 按方向拆开。无 DEG 时保留表头和说明图。离线分享请整体复制 `final_results/`，先检查样本名、路径等隐私信息。
+
+核心或完整运行成功时默认生成汇总。`final_results: false` 可关闭自动生成。局部运行后请用相同配置续跑核心或完整流程，以确认结果一致。`--report-only` 检查最近一次成功运行的范围与配置、样本及比较表摘要，还会比对参考和原始读段的路径、大小、修改时间。若上次汇总内有人手动增加或修改文件，程序会停止替换，请先另存。独立质检与来源记录见 [质量核验](docs/quality.md)。
+
+### 作图中断后如何续跑
+
+样本统计和每个比较的差异表各自落盘，绘图任务只写图。字体或图形设备出错时，先查看 `logs/deseq2.plot.log` 或 `logs/de.<比较名>.figures.log`，解决问题后重新执行原命令。无需删除模型和数值表，也无需使用 `--force-all`。如果 PCA 坐标表为空，请先查看 `logs/sample_statistics.log`。
 
 ## 范围与边界
 
@@ -61,62 +126,39 @@ bash check_quality.sh --core-only /path/to/project
 
 ## 模块总览
 
-| 阶段 | 主要工具 | 默认输出（位于项目目录下） |
+| 阶段 | 主要工具 | 启用后的输出（位于项目目录下） |
 | --- | --- | --- |
 | 参考处理 | gffread、最长 CDS 选择、`map_fasta_ids` | `results/reference/` |
 | 质控与清洗 | FastQC、fastp、MultiQC | `results/qc/` |
 | 比对 | HISAT2、samtools | `results/aligned/` |
 | 定量 | featureCounts、edgeR TMM 辅助脚本 | `results/quanti/` |
 | 差异分析 | DESeq2 | `results/de/` |
-| 功能注释 | eggNOG-mapper v2（eggNOG 5）与 v3（eggNOG 7）、自建 OrgDB | `results/annotations/` |
+| 功能注释 | 可选 eggNOG 5、eggNOG 7 或两版，按版本构建 OrgDB | `results/annotations/` |
 | 交集图 | Venn / UpSet | `results/venn/` |
 | ORA 富集 | clusterProfiler（GO / KEGG，含交集富集） | `results/enrichment/` |
 | GSEA / GSVA | Wald `stat` 排序的 fgsea，标准化表达量的 GSVA + limma | `results/gsea_gsva/` |
 | Pathview 通路图 | pathview（首次需要访问 KEGG） | `results/pathways/` |
 | 发表级通路示意图 | 离线 matplotlib 矢量图 | `results/pathways_pub/` |
-| 共表达 | 单块 signed WGCNA、性状相关、Cytoscape 导出、同心环网络、hub 注释 | `results/wgcna/` |
+| 共表达 | 单块或分块 WGCNA、性状相关、Cytoscape 导出、同心环网络、hub 注释 | `results/wgcna/` |
 
-下游筛选默认使用 `padj < 0.05` 且 `|log2FC| >= 1`，可在 `config.yaml` 中修改。WGCNA 是对独立过滤后 counts 的 signed 网络，不以差异基因名单为输入。
+下游筛选默认使用 `padj < 0.05` 且 `|log2FC| >= 1`，可在 `config.yaml` 中修改。WGCNA 独立过滤原始 counts 再建网，默认采用 signed 网络。
 
 ## 流程结构
 
-```
-FASTQ + 基因组/注释
-        │
-        ▼
-  QC / fastp / HISAT2 / featureCounts
-        │
-        ▼
-     DESeq2 ──────────────────────────► Venn / UpSet
-        │
-        ├─ eggNOG 5 和/或 eggNOG 7 ─► OrgDB ─► ORA 富集
-        │                                 │
-        │                                 ├─► GSEA / GSVA
-        │                                 └─► Pathview（登录节点 / 需外网）
-        │                                         │
-        │                                         └─► pathway_pub（计算节点可离线）
-        │
-        └─ 原始 counts ─► signed WGCNA ─► 性状关联
-                                      └─► 导出 / 同心环作图 / hub
-```
+[中文矢量路线图](docs/assets/plant_rnaseq_workflow_zh.svg) · [高清 PNG](docs/assets/plant_rnaseq_workflow_zh.png)
 
-唯一分析入口是 `run.sh`。`install_envs.sh` 与 `check_envs.sh` 管理五个 pixi 环境（`workflow`、`tools`、`r`、`eggnog5`、`eggnog7`）。发表级通路图使用独立的 `.venv_pathway_pub`，由 `scripts/pathway_pub/install_pathway_pub_env.sh` 创建，不得写入任何 pixi 环境前缀。`new_project.sh` 把通用模板复制到新项目目录。`metadata.sh` 可生成样本表和比较表。`check_run.sh` 做运行后的轻量文件检查。
+![v27 从测序数据和参考文件到样本质控、差异分析与可选模块的技术路线](docs/assets/plant_rnaseq_workflow_zh.png)
+
+基因计数分别供差异分析和 WGCNA 使用。功能注释从参考序列提取的蛋白开始。富集、通路图或 Hub 注释需要相应的基因映射。上图按模块归类，实际执行顺序由 Snakemake 依据数据依赖决定。
+
+唯一分析入口是 `run.sh`。`install_envs.sh` 与 `check_envs.sh` 管理五个 pixi 环境（`workflow`、`tools`、`r`、`eggnog5`、`eggnog7`）。发表级通路图使用独立的 `.venv_pathway_pub`，由 `scripts/pathway_pub/install_pathway_pub_env.sh` 创建，不得写入任何 pixi 环境前缀。`new_project.sh` 初始化项目内源码和配置。`metadata.sh --discover` 仅写样本草稿，其他模式见 `bash pipeline/metadata.sh --help`。`check_run.sh` 做运行后的轻量文件检查。
 
 Snakemake 规则在 `rules/*.smk`。失败后可用同一条 `run.sh` 命令续跑。`--dry-run` 只做计划，但仍可能在项目目录写入 `.snakemake`，请不要在已冻结的正式结果树上直接预运行。
 
-## 快速开始
+可选绘图环境从 `pipeline/` 内安装。
 
-1. 在 Linux x86_64 上安装 [pixi](https://pixi.sh)，或用环境变量 `PIXI_BIN` 指定可执行文件。
-2. 在流程根目录运行：`bash install_envs.sh --locked`，然后 `bash check_envs.sh`。
-3. `bash new_project.sh /path/to/project`，编辑该目录中的 `config.yaml`、`samples.tsv`、`contrasts.tsv`。填写基因组、注释、eggNOG 数据库路径、文库链特异性和 OrgDB 分类信息。详见 [config/README.md](config/README.md)。
-4. 预运行：`./run.sh --config /path/to/project/config.yaml --dry-run`
-5. 单节点按已分配资源设置 `--cores`、`--memory-gb`。多节点使用 `--slurm` 和每节点参数，或复制 [多节点模板](templates/submit_multinode.slurm) 后修改并提交。
-6. 核心步骤完成后：`bash check_run.sh /path/to/project`
-
-可选环境：
-
-```
-bash scripts/install_cytoscape_plot_env.sh      # WGCNA 同心环作图
+```bash
+bash scripts/install_cytoscape_plot_env.sh
 bash scripts/pathway_pub/install_pathway_pub_env.sh
 ```
 
@@ -128,6 +170,8 @@ bash scripts/pathway_pub/install_pathway_pub_env.sh
 | --- | --- | --- |
 | （无） | 按 `config.yaml` 启用的完整 DAG | 已填写配置、FASTQ 和参考 |
 | `--core-only` | 核心流程至 DESeq2 和作图 | 双端 FASTQ、参考、设计表 |
+| `--report-only` | 重新生成离线报告和汇总文件 | 最近一次为成功的核心或完整流程，输入和配置保持一致 |
+| `--eggnog5-only` | eggNOG 5 注释与 OrgDB 图 | 参考处理得到的蛋白 FASTA |
 | `--eggnog7-only` | eggNOG 7 注释与 OrgDB 图 | 参考处理得到的蛋白 FASTA |
 | `--orgdb-only {eggnog5\|eggnog7\|both}` | 重建 OrgDB / 作图 | 已有 mapper 注释文件 |
 | `--venn-only` | Venn / UpSet | 差异比较表 |

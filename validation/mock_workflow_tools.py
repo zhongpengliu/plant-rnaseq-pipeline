@@ -335,15 +335,39 @@ elif tool == "Rscript":
             write(folder / "contrasts" / (row["contrast_id"] + ".tsv"), table)
         write(folder / "de_results.tsv", "contrast_id\tfactor\tnumerator\tdenominator\t" + table.splitlines()[0] + "\n" +
               "\n".join("\t".join(row[k] for k in ("contrast_id", "factor", "numerator", "denominator")) + "\t" + table.splitlines()[1] for row in rows) + "\n")
-        for name in ("size_factors.tsv", "deseq2_dataset.rds"):
+        for name in ("size_factors.tsv", "deseq2_dataset.rds", "gene_filter.tsv", "design_matrix.tsv", "contrast_weights.tsv"):
             write(folder / name, "MOCK ONLY\n")
-    elif Path(args[0]).name == "plot_deseq2.R":
+    elif Path(args[0]).name == "sample_statistics.R":
         assert Path(value("--model")).is_file()
+        folder = Path(value("--outdir"))
+        for name in ("sample_statistics.rds", "pca_scores.tsv", "sample_correlations.tsv"):
+            write(folder / name, "MOCK ONLY\n")
+    elif Path(args[0]).name == "contrast_tables.R":
+        folder = Path(value("--outdir"))
+        assert Path(value("--table")).is_file() and Path(value("--normalized")).is_file()
+        assert folder.name == value("--id")
+        for n in ("all.tsv","up.tsv","down.tsv","heatmap.zscore.tsv"):
+            write(folder / n, "gene_id\n")
+        write(folder / "summary.tsv", "contrast_id\ttested\tuntested\tup\tdown\n"+folder.name+"\t1\t0\t1\t0\n")
+        write(folder / "plot_data.rds", "MOCK ONLY\n")
+    elif Path(args[0]).name == "de_figures.R":
+        folder = Path(value("--outdir"))
+        assert Path(value("--data")).is_file()
+        assert folder.name == value("--id")
+        if os.environ.get("MOCK_FAIL_PLOT") == "de_figures.R":
+            raise SystemExit("MOCK_PLOT_FAILURE_MARKER: simulated contrast plot failure")
+        for ext in ("pdf","svg","png"):
+            for n in ("heatmap","volcano"):
+                write(folder / f"{n}.{ext}", "MOCK ONLY\n")
+    elif Path(args[0]).name == "plot_deseq2.R":
+        assert Path(value("--statistics")).is_file()
         assert Path(value("--plot-config")).is_file()
         if os.environ.get("MOCK_FAIL_PLOT") == "plot_deseq2.R":
             raise SystemExit("MOCK_PLOT_FAILURE_MARKER: simulated DE plot failure")
         folder = Path(value("--outdir"))
-        for name in ("pca.pdf", "pca.svg", "pca.png", "pca_scores.tsv", "sample_distances.pdf", "sample_distances.svg", "sample_distances.png"):
+        for ext in ("pdf","svg","png"):
+            write(folder / f"sample_correlations.{ext}", "MOCK ONLY\n")
+        for name in ("pca.pdf", "pca.svg", "pca.png", "sample_distances.pdf", "sample_distances.svg", "sample_distances.png"):
             write(folder / name, "MOCK ONLY\n")
     elif Path(args[0]).name == "emapperx.R":
         assert "--plot-config" not in args

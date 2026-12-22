@@ -1,0 +1,9 @@
+sample_id	read1	read2	condition	genotype	time
+S01	raw/S01_R1.fq.gz	raw/S01_R2.fq.gz	A_early	A	early
+S02	raw/S02_R1.fq.gz	raw/S02_R2.fq.gz	A_early	A	early
+S03	raw/S03_R1.fq.gz	raw/S03_R2.fq.gz	A_late	A	late
+S04	raw/S04_R1.fq.gz	raw/S04_R2.fq.gz	A_late	A	late
+S05	raw/S05_R1.fq.gz	raw/S05_R2.fq.gz	B_early	B	early
+S06	raw/S06_R1.fq.gz	raw/S06_R2.fq.gz	B_early	B	early
+S07	raw/S07_R1.fq.gz	raw/S07_R2.fq.gz	B_late	B	late
+S08	raw/S08_R1.fq.gz	raw/S08_R2.fq.gz	B_late	B	late

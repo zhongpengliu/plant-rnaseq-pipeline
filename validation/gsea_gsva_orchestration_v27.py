@@ -18,6 +18,7 @@ def rows(path):
 
 def verify(project):
     cfg = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
+    cfg["annotation_mode"] = "both"  # Exercise both reference annotation branches.
     cfg.update(library_type="unstranded", samples="experiment samples.tsv", contrasts="design.tsv")
     cfg["differential_expression"].update(design="~ batch + condition")
     ids = ["treated-vs-control", "reverse"]
@@ -96,7 +97,7 @@ def verify(project):
     assert "rule gsea_gsva:" in run(cmd + ["--dry-run"])
     run(cmd)
     assert old == (gsea.read_bytes(), scores.read_bytes())
-    print("PASS v26 DESeq2 -> 20 KEGG sets x 2 contrasts, GSVA/limma, tracked collections, resumption and seeded replay")
+    print("PASS v27 DESeq2 -> 20 KEGG sets x 2 contrasts, GSVA/limma, tracked collections, resumption and seeded replay")
 
 
 if __name__ == "__main__":

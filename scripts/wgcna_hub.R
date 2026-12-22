@@ -15,6 +15,8 @@ defaults <- list(enabled = TRUE, traits = list(), module_min_abs_r = 0.6, module
   deg_padj = 0.05, deg_min_abs_log2fc = 1, enrichment = TRUE, annotation_source = "eggnog5")
 config <- yaml::read_yaml(opt[["plot-config"]])
 hub <- utils::modifyList(defaults, config$wgcna$hub %||% list())
+if (isTRUE(config$annotation_mode %in% c("eggnog5", "eggnog7")))
+  hub$annotation_source <- config$annotation_mode
 for (key in c("module_min_abs_r", "module_padj", "min_abs_mm", "min_abs_gs", "deg_padj", "deg_min_abs_log2fc")) {
   value <- hub[[key]]
   if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value < 0 ||

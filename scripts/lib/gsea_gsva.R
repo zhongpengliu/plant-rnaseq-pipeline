@@ -1,4 +1,4 @@
-# v26 GSEA/GSVA 使用同一批样本、比较和设计；这些函数可用模拟矩阵独立验证。
+# v27 GSEA/GSVA 使用同一批样本、比较和设计；这些函数可用模拟矩阵独立验证。
 gsva_inputs <- function(counts, samples, comparisons, de_cfg, selected) {
   if (!nrow(counts) || !identical(names(counts)[1L], "gene_id") ||
       anyDuplicated(names(counts)) || anyDuplicated(counts$gene_id) ||
@@ -15,11 +15,11 @@ gsva_inputs <- function(counts, samples, comparisons, de_cfg, selected) {
   storage.mode(expr) <- "double"
   if (any(!is.finite(expr)) || any(expr < 0)) stop("标准化计数必须是非负有限数值。")
   rownames(expr) <- counts$gene_id
-  meta <- parsed$samples[, all.vars(parsed$design), drop = FALSE]
+  meta <- parsed$samples[, parsed$variables, drop = FALSE]
   rownames(meta) <- ids
-  list(expr = log2(expr + 1), meta = meta, design = parsed$matrix, design_formula = deparse1(parsed$design),
+  list(expr = log2(expr + 1), meta = meta, design = parsed$matrix, design_formula = parsed$spec,
        contrasts = parsed$contrasts_matrix[, selected, drop = FALSE],
-       comparisons = comparisons[match(selected, comparisons$contrast_id), , drop = FALSE])
+       comparisons = parsed$contrasts[match(selected, comparisons$contrast_id), , drop = FALSE])
 }
 
 gsea_ranks <- function(de, genes) {

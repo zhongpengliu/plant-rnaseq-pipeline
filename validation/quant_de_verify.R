@@ -5,9 +5,9 @@ main <- function() {
   if (length(args)) .libPaths(c(args[2L], .libPaths()))
   self <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
   scripts <- file.path(dirname(dirname(normalizePath(self))), "scripts")
-  names <- c("expression_matrices.R", "normalize_counts.R", "run_deseq2.R", "plot_deseq2.R")
+  names <- c("expression_matrices.R", "normalize_counts.R", "run_deseq2.R", "sample_statistics.R", "plot_deseq2.R")
   for (name in names) parse(file = file.path(scripts, name))
-  cat("[PASS] Four R scripts parse.\n")
+  cat("[PASS] Five R scripts parse.\n")
   work <- tempfile("rnaseq-quant-de-")
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE), add = TRUE)
@@ -92,17 +92,26 @@ main <- function() {
   cat("[PASS] Actual production adapters: gene IDs, sample reordering, DESeq2 total>20 filter keeps zeros (TMM still drops them), 27-sample counts, factor order, no fractional truncation.\n")
   plot_scope <- new.env(parent = globalenv())
   source(file.path(scripts, "plot_style.R"), local = plot_scope)
-  for (expression in parse(file = file.path(scripts, "plot_deseq2.R"))) {
-    if (is.call(expression) && identical(expression[[1L]], as.name("<-")) && is.symbol(expression[[2L]]) &&
-        as.character(expression[[2L]]) %in% c("write_tsv", "make_plots")) eval(expression, plot_scope)
+  source(file.path(scripts, "lib", "common.R"), local = plot_scope)
+  for (script in c("sample_statistics.R", "plot_deseq2.R")) {
+    for (expression in parse(file = file.path(scripts, script))) {
+      if (is.call(expression) && identical(expression[[1L]], as.name("<-")) && is.symbol(expression[[2L]]) &&
+          as.character(expression[[2L]]) %in% c("sample_statistics", "write_sample_statistics", "plot_samples"))
+        eval(expression, plot_scope)
+    }
   }
   plot_scope$varianceStabilizingTransformation <- function(...) stop("validation injected VST failure")
   fallback <- file.path(work, "optional_plots")
   dir.create(fallback)
-  plot_scope$make_plots(NULL, NULL, fallback, plot_scope$read_plot_settings(NULL))
+  data <- plot_scope$sample_statistics(NULL, NULL)
+  plot_scope$write_sample_statistics(data, fallback)
+  stopifnot(grepl("validation injected VST failure", data$reason, fixed=TRUE))
+  plot_scope$plot_samples(readRDS(file.path(fallback, "sample_statistics.rds")), fallback,
+                          plot_scope$read_plot_settings(NULL))
+  stopifnot(nrow(read_tsv(file.path(fallback, "sample_correlations.tsv"))) == 0L)
   scores <- read_tsv(file.path(fallback, "pca_scores.tsv"))
   stopifnot(nrow(scores) == 0L, identical(names(scores), c("sample_id", "PC1", "PC2", "condition")))
-  for (name in c("pca.pdf", "sample_distances.pdf")) {
+  for (name in c("pca.pdf", "sample_distances.pdf", "sample_correlations.pdf")) {
     stopifnot(identical(readChar(file.path(fallback, name), 4L, useBytes = TRUE), "%PDF"))
   }
   cat("[PASS] Optional plotting: injected VST failure returns explanatory PDFs and header-only PCA scores.\n")
@@ -171,7 +180,8 @@ main <- function() {
                   "--design", "~ batch + condition", "--outdir", outdir, "--alpha", ".05",
                   "--threads", "1")
     run("run_deseq2.R", options)
-    run("plot_deseq2.R", c("--model", file.path(outdir, "deseq2_dataset.rds"), "--outdir", outdir))
+    run("sample_statistics.R", c("--model", file.path(outdir, "deseq2_dataset.rds"), "--outdir", outdir))
+    run("plot_deseq2.R", c("--statistics", file.path(outdir, "sample_statistics.rds"), "--outdir", outdir))
     dds <- readRDS(file.path(outdir, "deseq2_dataset.rds"))
     # 2026-11-10 起 DESeq2 只保留总 counts > 20；原“各样本 > 0”条件已停用（TMM 分支不变）。
     # 原断言：retained <- rownames(counts)[rowSums(counts) > 20 & apply(counts, 1L, function(x) all(x > 0))]
@@ -214,7 +224,7 @@ main <- function() {
               median(forward$log2FoldChange[forward$gene_id %in% rownames(counts)[141:280]], na.rm = TRUE) < -1)
     scores <- read_tsv(file.path(outdir, "pca_scores.tsv"))
     stopifnot(identical(scores$sample_id, samples$sample_id))
-    for (name in c("pca.pdf", "sample_distances.pdf")) {
+    for (name in c("pca.pdf", "sample_distances.pdf", "sample_correlations.pdf")) {
       stopifnot(identical(readChar(file.path(outdir, name), 4L, useBytes = TRUE), "%PDF"))
     }
     counts[retained[1L], 1L] <- counts[retained[1L], 1L] + .5

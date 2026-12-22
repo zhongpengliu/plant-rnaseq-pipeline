@@ -49,8 +49,11 @@ rule fastqc_raw:
             "$work/{wildcards.sample}_2.raw$extension2" > logs/{wildcards.sample:q}.fastqc.raw.log 2>&1
         """
 
-# 沿用旧模板 fastp 默认过滤；显式写出阈值，方便以后从配置修改。
-# 固定开启双端接头自动检测；输出仍保持 R1/R2 成对，报告保留供 MultiQC 使用。
+# 仅控制 fastp 额外的双端接头序列推断。保留基于双端重叠的修剪和显式接头序列。
+DETECT_PE = config["fastp"].get("detect_adapter_for_pe", True)
+if type(DETECT_PE) is not bool:
+    config_error("fastp.detect_adapter_for_pe 必须为 YAML 布尔值 true 或 false。")
+
 rule trim_reads:
     input:
         r1=lambda w: READS[w.sample]["read1"],
@@ -63,6 +66,7 @@ rule trim_reads:
         json="results/qc/fastp/{sample}.fastp.json"
     params:
         settings=(ENV_STAMP, config["fastp"]),
+        adapter_detection="--detect_adapter_for_pe" if DETECT_PE else "",
         read_roles=read_roles
     threads:
         min(16, config["resources"]["fastp_threads"])
@@ -79,7 +83,7 @@ rule trim_reads:
             --in2 {input.r2:q} \
             --out1 results/clean/{wildcards.sample:q}_1.fastp.fq.gz \
             --out2 results/clean/{wildcards.sample:q}_2.fastp.fq.gz \
-            --detect_adapter_for_pe \
+            {params.adapter_detection} \
             --adapter_sequence {config[fastp][adapter_sequence]:q} \
             --adapter_sequence_r2 {config[fastp][adapter_sequence_r2]:q} \
             --qualified_quality_phred {config[fastp][qualified_quality_phred]} \

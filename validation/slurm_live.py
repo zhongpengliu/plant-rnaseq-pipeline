@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from v26_core import ROOT, CONTRAST, check_quality, check_results, setup
+from v27_core import ROOT, CONTRAST, check_quality, check_results, setup
 
 
 def run(project, name, *args, success=True):
@@ -69,12 +69,15 @@ def check_placement(manifest, records):
 def compare(local, cluster):
     for name in ("quanti/genes.counts.tsv", "quanti/genes.tpm.tsv", "quanti/genes.cpm.tsv",
                  "de/normalized_counts.tsv", "de/de_results.tsv", "de/pca_scores.tsv",
+                 "de/design_matrix.tsv", "de/contrast_weights.tsv", "de/gene_filter.tsv",
+                 "de/sample_correlations.tsv", f"de/deg/{CONTRAST}/up.tsv",
+                 f"de/deg/{CONTRAST}/down.tsv", f"de/deg/{CONTRAST}/heatmap.zscore.tsv",
                  f"de/contrasts/{CONTRAST}.tsv"):
         assert (local / "results" / name).read_bytes() == (cluster / "results" / name).read_bytes(), name
         print("[PASS] identical " + name)
 
 
-def main(parent):
+def main(parent, policy="explicit"):
     if not os.environ.get("SLURM_JOB_ID") or os.environ.get("SLURM_JOB_NUM_NODES") != "2":
         raise SystemExit("Run inside a two-node sbatch or salloc allocation. See validation/README.md.")
     if not __debug__:
@@ -85,12 +88,14 @@ def main(parent):
     totals = setup(cluster)
     assert totals == local_totals
     single = ("--local", "--cores", "2", "--memory-gb", "8")
-    multi = ("--slurm", "--nodes", "2", "--cpus-per-node", "2", "--memory-gb-per-node", "8")
+    multi = ("--slurm", "--nodes", "2", "--cpus-per-node", "2", "--memory-gb-per-node", "8", "--memory-mode", policy)
     run(local, "baseline", *single)
     check_results(local, totals)
     check_quality(local)
     _, manifest, folder = run(cluster, "distributed", *multi)
     check_placement(manifest, steps(folder))
+    assert manifest["execution"]["memory_mode"] == policy
+    assert all(s["memory_mode"] == policy for s in steps(folder))
     check_quality(cluster)
     before = check_results(cluster, totals)
     compare(local, cluster)
@@ -113,4 +118,6 @@ def main(parent):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("new_directory", type=Path)
-    main(p.parse_args().new_directory.resolve())
+    p.add_argument("--memory-mode", choices=("explicit","internal"), default="explicit")
+    args = p.parse_args()
+    main(args.new_directory.resolve(), args.memory_mode)

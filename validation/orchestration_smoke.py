@@ -54,6 +54,7 @@ printf 'export MOCK_ENV=%q\\n' "$5"
         self.tool_log = self.base / "tool_calls.jsonl"
         self.env["MOCK_TOOL_LOG"] = str(self.tool_log)
         self.config = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
+        self.config["annotation_mode"] = "both"  # Exercise both reference annotation branches.
         self.config.update(project_id="smoke", library_type="unstranded")
         self.config["resources"]["tmp_dir"] = "work"
         self.config["reference"].update(genome="genome.fa", annotation="genes.gff3", annotation_format="gff3", tax_id=4530, genus="Oryza", species="sativa")
@@ -254,6 +255,8 @@ printf 'export MOCK_ENV=%q\\n' "$5"
                 self.assertFalse(self.calls_of(calls, tool), (change, tool))
             self.assertFalse(self.calls_of(calls, "Rscript", "run_deseq2.R"))
             self.assertFalse(self.calls_of(calls, "Rscript", "emapperx.R"))
+            self.assertFalse(self.calls_of(calls, "Rscript", "sample_statistics.R"))
+            self.assertFalse(self.calls_of(calls, "Rscript", "contrast_tables.R"))
             self.assertEqual(len(self.calls_of(calls, "Rscript", "plot_deseq2.R")), 1)
             self.assertEqual(len(self.calls_of(calls, "Rscript", "plot_orgdb.R")), 2)
             self.assertEqual(self.scientific_hashes(), scientific)
@@ -268,10 +271,10 @@ printf 'export MOCK_ENV=%q\\n' "$5"
     def scientific_hashes(self):
         result = {}
         for pattern in ("results/de/*.tsv", "results/de/*.rds", "results/de/contrasts/*.tsv",
+                        "results/de/deg/*/*.tsv", "results/de/deg/*/*.rds",
                         "results/annotations/*/orgdb/*.tsv", "results/annotations/*/orgdb/*.tar.gz",
                         "results/annotations/*/orgdb/R_Library/**/*"):
             result.update(self.hashes(pattern))
-        result.pop("results/de/pca_scores.tsv", None)
         self.assertTrue(result)
         return result
 
@@ -281,7 +284,12 @@ printf 'export MOCK_ENV=%q\\n' "$5"
         scientific = self.scientific_hashes()
         # Delete only a plot to trigger each new rule; native failed-log reporting
         # must expose a marker printed exclusively inside the redirected tool log.
+        self.assertIn("results/de/sample_correlations.tsv", scientific)
+        self.assertIn("results/de/pca_scores.tsv", scientific)
+        volcano = next((self.project / "results/de/deg").glob("*/volcano.pdf"))
+        self.assertIn(str(volcano.parent.relative_to(self.project) / "all.tsv"), scientific)
         for script, output in (("plot_deseq2.R", "results/de/pca.pdf"),
+                               ("de_figures.R", str(volcano.relative_to(self.project))),
                                ("plot_orgdb.R", "results/annotations/eggnog5/orgdb/go_level2.pdf")):
             (self.project / output).unlink()
             self.env["MOCK_FAIL_PLOT"] = script

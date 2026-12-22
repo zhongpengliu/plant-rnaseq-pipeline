@@ -68,6 +68,9 @@ def step_environment(threads):
                 "SLURM_CPU_BIND", "SLURM_CPU_BIND_TYPE", "SLURM_CPU_BIND_LIST", "SLURM_EXPORT_ENV",
                 "PLANT_SLURM_CONTEXT", "PLANT_SUBMITTED_CONFIG_SHA256"):
         env.pop(key, None)
+    for key in list(env):
+        if key.startswith(("SBATCH_MEM", "SRUN_MEM", "SLURM_MEM_")):
+            env.pop(key)
     env.update({key: str(threads) for key in THREAD_ENV})
     return env
 
@@ -86,7 +89,9 @@ shift
 
 
 class Steps:
-    def __init__(self, hosts, cpus, memory_mb, run_dir, tmp_dir):
+    def __init__(self, hosts, cpus, memory_mb, run_dir, tmp_dir, memory_mode="explicit"):
+        self.internal = memory_mode == "internal"
+        self.limit_script = str(Path(__file__).resolve().parents[2] / "lib/slurm_memory.py")
         self.tmp_dir = tmp_dir
         self.nodes = Nodes(hosts, cpus, memory_mb)
         self.run_dir = Path(run_dir)
@@ -94,6 +99,9 @@ class Steps:
         self.events.touch(exist_ok=False)
         self.lock = threading.Lock()
         self.running = set()
+
+    def _memory(self, mb):
+        return [] if self.internal else [f"--mem={mb}M"]
 
     def check_shared_paths(self, root, config, pixi, inputs):
         """Fail before removing existing outputs if a node cannot see the project."""
@@ -107,10 +115,10 @@ class Steps:
                     handle.write(os.fsencode(path) + b"\0")
             args = ["srun", "--exact", "--exclusive", f"--nodes={size}", f"--ntasks={size}",
                     "--ntasks-per-node=1", "--cpus-per-task=1", "--kill-on-bad-exit=1",
-                    f"--mem={min(128, self.nodes.memory)}M", "--job-name=shared-check",
+                    *self._memory(min(128, self.nodes.memory)), "--job-name=shared-check",
                     "--export=ALL", f"--chdir={Path.cwd()}", "/bin/bash",
                     str(Path(__file__).with_name("check_shared.sh")), work, root, config,
-                    pixi, sys.executable, self.tmp_dir]
+                    pixi, sys.executable, self.tmp_dir, str(self.nodes.memory if self.internal else 0)]
             subprocess.run(args, check=True, env=step_environment(1), stdin=subprocess.DEVNULL)
             ready = {item.name for item in (Path(work) / "ready").iterdir()}
             if ready != hosts:
@@ -128,9 +136,13 @@ class Steps:
         with self.nodes.reserve(threads, memory_mb) as host:
             with tempfile.TemporaryDirectory(dir=self.run_dir, prefix=f"step-{job_id}-") as work:
                 script = Path(work) / "task.sh"
-                script.write_text(STEP_HEADER + command + "\n")
+                guard = ""
+                if self.internal:
+                    import shlex
+                    guard = shlex.join([sys.executable, self.limit_script, str(memory_mb), "step"]) + "\n"
+                script.write_text(STEP_HEADER + guard + command + "\n")
                 args = ["srun", "--exact", "--exclusive", "--nodes=1", "--ntasks=1",
-                        f"--nodelist={host}", f"--cpus-per-task={threads}", f"--mem={memory_mb}M",
+                        f"--nodelist={host}", f"--cpus-per-task={threads}", *self._memory(memory_mb),
                         f"--job-name={rule}", "--export=ALL", f"--chdir={Path.cwd()}",
                         "/bin/bash", str(script), host]
                 print(f"[Slurm {host}] {rule} #{job_id} | {threads} CPU, {memory_mb} MiB | attempt {attempt}",
@@ -138,6 +150,7 @@ class Steps:
                 env = step_environment(threads)
                 env.update(TMPDIR=self.tmp_dir, TMP=self.tmp_dir, TEMPDIR=self.tmp_dir, TEMP=self.tmp_dir)
                 event = dict(job=job_id, rule=rule, log=log, node=host, threads=threads, attempt=attempt,
+                             memory_mode="internal" if self.internal else "explicit",
                              memory_mb=memory_mb, started=datetime.now(timezone.utc).isoformat(),
                              returncode=None)
                 start = time.monotonic()

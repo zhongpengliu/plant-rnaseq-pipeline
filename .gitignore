@@ -59,3 +59,15 @@ __pycache__/
 !resources/fonts/**/*.ttf
 !scripts/pathway_pub/fonts/**/*.ttf
 !docs/plot_previews/**
+
+# A source copy may itself be used as the project root.
+/config.yaml
+/samples.tsv
+/contrasts.tsv
+/traits.tsv
+/sample_info.tsv
+/metadata/
+/final_results/
+/.final-results-*/
+/raw/
+/reference/

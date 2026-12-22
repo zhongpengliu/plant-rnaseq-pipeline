@@ -1,0 +1,4 @@
+contrast_id	factor	numerator	denominator	by	baseline	at
+A_change	time	late	early	genotype		A
+B_change	time	late	early	genotype		B
+B_vs_A_change	time	late	early	genotype	A	B

@@ -81,7 +81,9 @@ main <- function() {
     arguments <- c(arguments, "--config", config_path, "--lfc-shrink", as.character(shrink))
     new_out <- file.path(folder, "new_de")
     run_new("run_deseq2.R", c(arguments, "--outdir", new_out), file.path(folder, "new_de.log"))
-    run_new("plot_deseq2.R", c("--model", file.path(new_out, "deseq2_dataset.rds"), "--outdir", new_out),
+    run_new("sample_statistics.R", c("--model", file.path(new_out, "deseq2_dataset.rds"), "--outdir", new_out),
+            file.path(folder, "new_statistics.log"))
+    run_new("plot_deseq2.R", c("--statistics", file.path(new_out, "sample_statistics.rds"), "--outdir", new_out),
             file.path(folder, "new_plots.log"))
     # 按书中规则对完整矩阵过滤，然后全部样本一次拟合；不用生产脚本生成参考模型。
     # 2026-11-10 起 DESeq2 只保留总 counts > 20；原“各样本 > 0”条件已停用。

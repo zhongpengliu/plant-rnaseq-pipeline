@@ -249,6 +249,8 @@ class QualityChecks:
                 previous = name
                 genes.clear()
             require(all(row[key] == self.contrasts[name][key] for key in keys), f"{name}: contrast mismatch")
+            for key in ("by", "at", "baseline"):
+                require(row.get(key, "") == self.contrasts[name].get(key, ""), f"{name}: {key} mismatch")
             gene = row["gene_id"]
             require(gene and gene not in genes, f"{name}: invalid or duplicate gene {gene}")
             genes.add(gene)
@@ -294,7 +296,7 @@ class QualityChecks:
     def pca(self):
         rows = list(table(self.results / "de/pca_scores.tsv", "sample_id", "condition", "PC1", "PC2"))
         if not rows:
-            self.add("PCA", "", "WARNING", "no scores; check the DE plot log")
+            self.add("PCA", "", "WARNING", "no scores. Check logs/sample_statistics.log")
             return
         identities([r["sample_id"] for r in rows], self.samples, "PCA")
         for row in rows:
@@ -329,7 +331,8 @@ class QualityChecks:
 
     def annotations(self, coding):
         sources = {}
-        for source in ("eggnog5", "eggnog7"):
+        from .annotation_plan import sources as selected
+        for source in selected(self.config):
             root = self.results / "annotations" / source
             with (root / "genes.emapper.annotations").open() as stream:
                 ids = [s.split("\t", 1)[0].strip() for s in stream if s.strip() and not s.startswith("#")]
@@ -346,12 +349,15 @@ class QualityChecks:
             require(stats["EggNOG"] == len(ids), f"{source}: inconsistent annotation total")
             self.rate("annotation", source, len(ids) / len(coding), f"{len(ids)}/{len(coding)}")
             sources[source] = stats
+        if not sources:
+            return
         for db in ("EggNOG", "GO", "KEGG_KO", "KEGG_Pathway", "COG"):
-            a, b = (sources[src][db] for src in ("eggnog5", "eggnog7"))
+            a, b = (sources[src][db] if src in sources else None for src in ("eggnog5", "eggnog7"))
             self.coverage.append(dict(database=db, coding_genes=len(coding),
                                       eggnog5_genes=a, eggnog7_genes=b,
-                                      eggnog5_fraction=a / len(coding), eggnog7_fraction=b / len(coding),
-                                      delta_7_minus_5=(b - a) / len(coding)))
+                                      eggnog5_fraction=a / len(coding) if a is not None else None,
+                                      eggnog7_fraction=b / len(coding) if b is not None else None,
+                                      delta_7_minus_5=(b - a) / len(coding) if len(sources) == 2 else None))
 
     def enrichment(self):
         cfg = self.config["enrichment"]

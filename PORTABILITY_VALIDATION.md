@@ -1,8 +1,8 @@
-# v26 deployment and validation
+# v27 deployment and validation
 
 ## Install on Linux x86_64
 
-Use a writable checkout and a current [Pixi](https://pixi.sh/) binary. The shell helpers search `PIXI_BIN`, then `PATH`, then `~/.pixi/bin/pixi`. Run these commands in the workflow root.
+Initialize a new project from an extracted release using `bash new_project.sh /path/to/project`. Use `bash new_project.sh --existing /path/to/project` to fill missing files in an existing directory. Initialization uses Python 3. Change to `/path/to/project/pipeline`. Use a writable checkout and a current [Pixi](https://pixi.sh/) binary. The shell helpers search `PIXI_BIN`, then `PATH`, then `~/.pixi/bin/pixi`. Run these commands in the workflow root.
 
 ```bash
 bash install_envs.sh --locked
@@ -29,15 +29,16 @@ Use a shared installation and project with consistent absolute paths and a worki
 
 ## Validate a new project
 
-1. Use `bash new_project.sh /path/to/project` with a new directory. Follow [the configuration guide](config/README.md). Replace placeholders and verify the genome, matching annotation, library type, independent replicates and comparison directions. Use `metadata.sh` if generating tables from a sample-information file.
+1. Follow [the configuration guide](config/README.md). Replace placeholders and verify the genome, matching annotation, library type, independent replicates and comparison directions. Use `metadata.sh` if generating tables from a sample-information file.
 2. Match CPU and memory settings to the local or Slurm allocation. Check writable space for temporary files. The eggNOG 7 launcher checks space for a database copy plus a margin when needed. Leave enough additional space for the search and outputs.
-3. Plan and run the same scope. The following example requires actual paired FASTQ and reference files. For a full run, configure both annotation databases and omit `--core-only` from all three commands that use it.
+3. Plan and run the same scope. The following example requires actual paired FASTQ and reference files. To include enabled modules, omit `--core-only` from all three commands that use it. Supply only the databases selected in `annotation_mode`.
 
 ```bash
 bash run.sh --config /path/to/project/config.yaml --core-only --dry-run
 bash run.sh --config /path/to/project/config.yaml --core-only
 bash check_run.sh /path/to/project
 bash check_quality.sh --core-only /path/to/project
+bash run.sh --config /path/to/project/config.yaml --report-only
 ```
 
 Dry runs can create Snakemake state. Actual Snakemake runs save private [provenance records](MODULE_INTERFACE.md) in the project. `check_run.sh` reads the latest log and verifies core outputs, including exact sample, index and contrast file identities. `check_quality.sh` writes a [quality report](docs/quality.md) and compares input hashes with the most recent successful full or core run. Review warnings, inspection scope and module logs before interpreting results.
@@ -48,7 +49,7 @@ From the workflow root, the first command exercises positive and negative qualit
 
 ```bash
 .pixi/envs/workflow/bin/python validation/quality_checks.py
-.pixi/envs/workflow/bin/python validation/v26_core.py
+.pixi/envs/workflow/bin/python validation/v27_core.py
 ```
 
 See [validation](validation/README.md) for additional checks. Some tests exercise scheduling with simulated executables. A dry run, synthetic inputs or simulated software cannot establish accuracy for a new species, database release or study. This repository includes no private reads, genomes, eggNOG databases, precomputed scientific results or wet-lab validation.

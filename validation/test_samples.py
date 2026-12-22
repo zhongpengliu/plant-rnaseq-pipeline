@@ -16,7 +16,10 @@ class InputChecks(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.project = Path(temp.name)
         self.config = yaml.safe_load((ROOT / "config/config.example.yaml").read_text())
+        self.config["annotation_mode"] = "both"  # Exercise both reference annotation branches.
         self.config["library_type"] = "unstranded"
+        self.config["reference"].update(tax_id=1234, genus="Example", species="plant")
+        self.config["orgdb"].update(author="Test", maintainer="Test <test@example.org>")
         self.config["metadata"]["sample_info"] = "sample_info.tsv"
         for module in ("venn", "wgcna", "enrichment", "pathway_visualization"):
             self.config[module]["enabled"] = False
@@ -57,6 +60,19 @@ class InputChecks(unittest.TestCase):
                 self.config["featurecounts"][key] = "false"
                 self.invoke("run.sh", "--dry-run", error="featurecounts." + key)
                 self.config["featurecounts"][key] = original
+
+    def test_optional_settings_preflight(self):
+        self.invoke("run.sh", "--venn-only", "--dry-run", error="venn.enabled")
+        self.config["venn"].update(enabled=True, plots={})
+        self.invoke("run.sh", "--dry-run", error="venn.plots")
+        for ids in (["B_vs_A", "missing"], ["B_vs_A", "B_vs_A"]):
+            self.config["venn"]["plots"] = {"demo": ids}
+            self.invoke("run.sh", "--venn-only", "--dry-run", error="venn.plots.demo")
+        self.config["venn"]["enabled"] = False
+        self.config["reference"]["tax_id"] = "CHANGE_ME"
+        self.invoke("run.sh", "--dry-run", error="reference.tax_id")
+        self.config["wgcna"]["enabled"] = "false"
+        self.invoke("run.sh", "--dry-run", error="wgcna.enabled")
 
     def test_old_comparison(self):
         stale = self.project / "results/de/contrasts/old_comparison.tsv"

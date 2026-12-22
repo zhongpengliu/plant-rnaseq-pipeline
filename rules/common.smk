@@ -68,6 +68,9 @@ SAMPLE_ROWS = read_table(config["samples"])
 CONTRAST_ROWS = read_table(config["contrasts"])
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 from sample_reads import validate_sample_reads
+from annotation_plan import configure
+MODE = config.get("_mode", "all")
+ANNOTATION_VERSIONS = configure(config, MODE)
 validate_sample_reads(SAMPLE_ROWS, project_path)
 for label, rows in (("sample_id", SAMPLE_ROWS), ("contrast_id", CONTRAST_ROWS)):
     ids = [row.get(label, "") for row in rows]
@@ -126,8 +129,25 @@ def plot_dirs(label):
     return [f"results/venn/{label}/{mode}/{folder}" for mode in ("all", "up", "down")
             for folder in ("regions", "regions_named")]
 
+if MODE == "venn" or (MODE == "all" and config["venn"]["enabled"]):
+    venn = config["venn"]
+    if not venn["enabled"]:
+        config_error("--venn-only 需要配置 venn.enabled: true。")
+    if venn.get("plot_type") not in ("auto", "venn", "upset"):
+        config_error("venn.plot_type 应为 auto、venn 或 upset。")
+    if not isinstance(venn.get("plots"), dict) or not venn["plots"]:
+        config_error("请在 venn.plots 中填写图名及本项目要比较的 contrast_id。")
+    available = {row["contrast_id"] for row in CONTRAST_ROWS}
+    limit = 4 if venn["plot_type"] == "venn" else 9
+    for label, members in venn["plots"].items():
+        if not isinstance(label, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", label):
+            config_error(f"venn.plots 图名不合法 {label!r}。")
+        if (not isinstance(members, list) or not 2 <= len(members) <= limit or
+                any(not isinstance(m, str) or m not in available for m in members)
+                or len(set(members)) != len(members)):
+            config_error(f"venn.plots.{label} 须含 2–{limit} 个不同且在比较表中存在的 contrast_id。")
+
 VENN_OUTPUTS = [path for label in config["venn"]["plots"] for path in plot_files(label, chart_type(label)) + plot_dirs(label)] if config["venn"]["enabled"] else []
-MODE = config.get("_mode", "all")
 ALLOWED_ANNOTATION_SOURCES = ("eggnog5", "eggnog7")
 ORGDB_SOURCE_FALLBACK = {
     "eggnog5": "eggNOG5/mapper2.1.15",
@@ -233,8 +253,8 @@ if LFC_SOURCE == "shrunk" and not LFC_SHRINK:
 
 enrichment_cfg = config_section("enrichment")
 pathway_cfg = config_section("pathway_visualization")
-enrichment_requested = bool(enrichment_cfg.get("enabled")) or MODE in ("enrichment", "intersection-enrichment")
-pathway_requested = bool(pathway_cfg.get("enabled")) or MODE == "pathway"
+enrichment_requested = (MODE == "all" and bool(enrichment_cfg.get("enabled"))) or MODE in ("enrichment", "intersection-enrichment")
+pathway_requested = (MODE == "all" and bool(pathway_cfg.get("enabled"))) or MODE == "pathway"
 if enrichment_requested or pathway_requested:
     contrast_ids = {row["contrast_id"] for row in CONTRAST_ROWS}
 if pathway_requested:
@@ -362,6 +382,13 @@ config["gsea_gsva"].setdefault("ranking_metric", "stat")
 config["gsea_gsva"].setdefault("min_size", 10)
 config["gsea_gsva"].setdefault("max_size", 500)
 
+if ANNOTATION_VERSIONS and (MODE in ("all", "eggnog5", "eggnog7") or MODE.startswith("orgdb-")):
+    for section, key in (("reference", "tax_id"), ("reference", "genus"), ("reference", "species"),
+                         ("orgdb", "author"), ("orgdb", "maintainer")):
+        value = str(config[section].get(key) or "").strip()
+        if not value or "CHANGE_ME" in value or (key == "tax_id" and not re.fullmatch("[1-9][0-9]*", value)):
+            config_error(f"请先填写本项目的 {section}.{key}，用于构建 OrgDB。")
+
 # Validate the actual R design before scheduling the first expensive job, including dry-runs.
 if MODE in ("all", "core"):
     design_check = subprocess.run([
@@ -393,7 +420,7 @@ def final_targets(_):
         return wgcna_targets
     if MODE == "wgcna-hub":
         return list(rules.wgcna_hub.output)
-    if MODE == "all" and config.get("wgcna", {}).get("enabled", False) and config["wgcna"].get("hub", {}).get("enabled", True):
+    if MODE == "all" and config.get("wgcna", {}).get("enabled", False) and config["wgcna"].get("hub", {}).get("enabled", False):
         wgcna_targets += list(rules.wgcna_hub.output)
     if MODE == "wgcna-export":
         targets = list(rules.wgcna_export.output)
@@ -402,12 +429,7 @@ def final_targets(_):
         return targets
     if MODE == "wgcna-figures":
         return list(rules.wgcna_cytoscape_figures.output)
-    if MODE == "eggnog7":
-        versions = ["eggnog7"]
-    elif MODE.startswith("orgdb-"):
-        versions = MODE.split("-", 1)[1].split(",")
-    else:
-        versions = ["eggnog5", "eggnog7"]
+    versions = ANNOTATION_VERSIONS
     annotation = [f"results/annotations/{version}/orgdb/{name}" for version in versions
                   for name in ORGDB_FILES + ORGDB_PLOTS + ORGDB_PAGE_DIRS + ["R_Library"]]
     if not MODE.startswith("orgdb-"):
@@ -421,7 +443,8 @@ def final_targets(_):
     core = (list(rules.prepare_reference.output) + list(rules.multiqc_report.output)
             + list(rules.expression_matrices.output) + list(rules.legacy_expression_scaling.output)
             + list(rules.expression_normalization.output)
-            + list(rules.differential_expression.output) + list(rules.plot_deseq2.output)
+            + list(rules.differential_expression.output) + list(rules.sample_statistics.output)
+            + list(rules.plot_deseq2.output) + DE_PRODUCTS
             + expand("results/qc/{phase}/{sample}_{mate}.{phase}_fastqc.{ext}",
                      phase=["raw", "clean"], sample=SAMPLES, mate=[1, 2], ext=["html", "zip"])
             + expand("results/qc/fastp/{sample}.fastp.{ext}", sample=SAMPLES, ext=["html", "json"])

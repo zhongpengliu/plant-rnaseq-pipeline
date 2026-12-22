@@ -7,6 +7,8 @@ import shlex
 import shutil
 import subprocess
 
+from .slurm_memory import check_grant
+
 
 def add_options(parser):
     group = parser.add_argument_group("调度方式（命令行优先于配置）")
@@ -18,6 +20,8 @@ def add_options(parser):
                       help="仅在当前节点运行，不使用 Slurm")
     group.add_argument("--cores", type=int, help="本地总线程数")
     group.add_argument("--memory-gb", type=float, help="本地内存预算（GiB）")
+    group.add_argument("--memory-mode", choices=("explicit", "internal"),
+                       help="explicit 向 Slurm 申请内存，internal 仅在流程内预算并核验站点配额")
     group.add_argument("--nodes", type=int, help="Slurm 节点数")
     group.add_argument("--cpus-per-node", "--cores-per-node", type=int, help="Slurm 每节点 CPU 数")
     group.add_argument("--memory-gb-per-node", "--mem-gb-per-node", type=float,
@@ -50,6 +54,7 @@ class Budget:
     memory_mb: int
     options: tuple = ()
     retries: int = 0
+    memory_mode: str = "explicit"
 
     @property
     def slurm(self):
@@ -65,12 +70,13 @@ class Budget:
 
     def describe(self):
         return (f"{self.backend} | {self.nodes} 节点 × 每节点 {self.cpus} CPU、{self.memory_mb} MiB"
-                f" | 合计 {self.cores} CPU、{self.total_mb} MiB")
+                f" | 合计 {self.cores} CPU、{self.total_mb} MiB | 内存模式 {self.memory_mode}")
 
     def batch_command(self, project, wait):
         return ["sbatch", "--job-name=plant-rnaseq", f"--nodes={self.nodes}",
                 f"--ntasks={self.nodes}", "--ntasks-per-node=1", f"--cpus-per-task={self.cpus}",
-                f"--mem={self.memory_mb}M", f"--chdir={project}", "--output=logs/slurm-%j.log",
+                *([f"--mem={self.memory_mb}M"] if self.memory_mode == "explicit" else []),
+                f"--chdir={project}", "--output=logs/slurm-%j.log",
                 "--export=ALL", *self.options, *(["--wait"] if wait else [])]
 
     def metadata(self, hosts):
@@ -79,7 +85,7 @@ class Budget:
         if self.slurm:
             data.update(hosts=hosts, job_id=os.environ["SLURM_JOB_ID"],
                         partition=os.environ.get("SLURM_JOB_PARTITION"), steps="steps.jsonl",
-                        retries=self.retries)
+                        retries=self.retries, memory_mode=self.memory_mode)
         return data
 
 
@@ -88,7 +94,7 @@ def resolve_budget(args, cfg):
     res = cfg.get("resources")
     if not isinstance(res, dict):
         raise ValueError("配置缺少 resources 字段。")
-    flags = ("nodes", "cpus_per_node", "memory_gb_per_node", "partition", "account", "qos", "time", "retries")
+    flags = ("memory_mode", "nodes", "cpus_per_node", "memory_gb_per_node", "partition", "account", "qos", "time", "retries")
     if mode == "local":
         if args.wait or any(getattr(args, key) is not None for key in flags):
             raise ValueError("集群参数仅适用于 --slurm，当前选择了 local。")
@@ -122,7 +128,10 @@ def resolve_budget(args, cfg):
     retries = setting("retries", 0)
     if type(retries) is not int or retries < 0:
         raise ValueError("slurm.retries 必须是非负整数。")
-    return Budget(mode, nodes, cpus, mem, tuple(opts), retries)
+    policy = setting("memory_mode", "explicit")
+    if policy not in ("explicit", "internal"):
+        raise ValueError("slurm.memory_mode 只支持 explicit 或 internal。")
+    return Budget(mode, nodes, cpus, mem, tuple(opts), retries, policy)
 
 
 def expand_cpus(spec, nodes):
@@ -161,15 +170,7 @@ def allocation_hosts(budget):
     cpus = expand_cpus(env.get("SLURM_JOB_CPUS_PER_NODE", ""), budget.nodes)
     if min(cpus) < budget.cpus:
         raise ValueError(f"每节点需要 {budget.cpus} CPU，实际分配为 {cpus}。")
-    if env.get("SLURM_MEM_PER_NODE"):
-        mb = int(env["SLURM_MEM_PER_NODE"])
-    elif env.get("SLURM_MEM_PER_CPU"):
-        mb = int(env["SLURM_MEM_PER_CPU"]) * min(cpus)
-    else:
-        raise ValueError("无法确认已分配内存，请在 sbatch 或 salloc 明确设置 --mem。")
-    # Slurm defines --mem=0 as all memory on a node. Keep our own finite cap.
-    if mb != 0 and mb < budget.memory_mb:
-        raise ValueError(f"每节点需要 {budget.memory_mb} MiB，Slurm 仅分配 {mb} MiB。")
+    check_grant(budget, hosts, cpus, env)
     return hosts
 
 
@@ -199,6 +200,12 @@ def submit(batch_cmd, root, cfg_path, argv, config_digest):
     # Slurm opens the stdout file before starting Bash. Protect it at submission, too.
     previous = os.umask(0o077)
     try:
-        return subprocess.run(batch_cmd, input="\n".join(lines) + "\n", text=True).returncode
+        # CLI defaults set by a submission host must not silently request memory.
+        env = os.environ.copy()
+        if not any(opt.startswith("--mem=") for opt in batch_cmd):
+            for key in list(env):
+                if key.startswith(("SBATCH_MEM", "SRUN_MEM", "SLURM_MEM_")):
+                    env.pop(key)
+        return subprocess.run(batch_cmd, input="\n".join(lines) + "\n", text=True, env=env).returncode
     finally:
         os.umask(previous)

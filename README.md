@@ -1,40 +1,52 @@
-# Plant RNA-seq workflow v26
+# Plant RNA-seq workflow v27
 
 English overview. The complete Chinese manual is in [README.zh-CN.md](README.zh-CN.md).
 
+## One project, one source tree
+
+Each project has its own `pipeline/`, `config.yaml`, `samples.tsv`, `contrasts.tsv`, `results/` and `final_results/`. For a new plant, initialize a fresh project, point the configuration to its reference and set the applicable taxonomy and database fields. Supply the new study's reads and design tables. The same v27 release works without earlier code, indexes, environments or results.
+
+For an existing data directory, start from that directory on Linux x86_64 with Bash, Python 3, Git and [Pixi](https://pixi.sh/).
+
+```bash
+git clone --depth 1 --branch v27 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
+bash pipeline/new_project.sh --existing . --dry-run
+bash pipeline/new_project.sh --existing .
+```
+
+For a new directory, run `bash new_project.sh /data/experiment` from a clean source copy and then `cd /data/experiment`. The initializer copies the files listed in the verified release manifest and creates a configuration plus header-only tables. Add `--full-comments` to include the annotated Chinese configuration. `--existing` checks the source manifest even for an in-place checkout. It preserves existing project files and stops before writing if the release is incomplete or modified.
+
+```bash
+bash pipeline/install_envs.sh --locked
+bash pipeline/check_envs.sh
+bash pipeline/metadata.sh --config config.yaml --discover --raw-dir . --dry-run
+# Remove --dry-run to create metadata/samples.draft.tsv. Review pairs and supply groups.
+# Complete config.yaml, samples.tsv and contrasts.tsv before scheduling.
+bash pipeline/run.sh --config config.yaml --core-only --dry-run
+bash pipeline/run.sh --config config.yaml --core-only
+bash pipeline/check_quality.sh --core-only --config config.yaml
+bash pipeline/run.sh --config config.yaml --report-only
+```
+
+Read the [configuration guide](config/README.md) before choosing resources, strand orientation or model. `--core-only` covers paired reads through DESeq2. Omit it from both analysis and QC to include enabled branches. Set `annotation_mode` to `none` (default), `eggnog5`, `eggnog7` or `both`. Annotation-based analyses need the selected databases, taxonomy and OrgDB metadata.
+
+Open `final_results/report.html` after a successful core or full run. Keep the whole directory together. It includes sample statistics, matrices, PCA and correlations, per-contrast tables, volcano plots, heatmaps, model weights and selected outputs from active modules. `tested_genes.tsv` contains all retained genes including rows without an adjusted p-value. `all.tsv` lists the DEGs, split by direction in `up.tsv` and `down.tsv`. The original working files and provenance stay in `results/`. Refresh the report after QC using `--report-only`. User additions or edits inside the export prevent automatic replacement. Keep notes outside the export.
+
 ## Local and multi-node execution
 
-Run on a single host by default. For Slurm, start one controller per project. It schedules concurrent single-node job steps inside one allocation. Source, environments, inputs and project files must be accessible at the same absolute paths on all nodes.
+Use `--local --cores 64 --memory-gb 256` to run on one allocated host. The Slurm executor uses one controller per project and schedules concurrent single-node steps in one allocation. Share absolute paths across hosts. Plan from the project directory, then replace `--dry-run` with `--wait` to submit and wait.
 
 ```bash
-# From the submission host after installing the workflow and preparing the project
-CFG=/shared/project/config.yaml
-bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only --dry-run
-bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only
+bash pipeline/run.sh --config config.yaml --core-only --slurm \
+  --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --dry-run
 ```
 
-This example allocates two nodes with 64 CPUs and 256 GiB **each**. Up to eight alignments can run concurrently at 16 CPUs and 64 GiB per sample, subject to competing tasks and I/O. Use `--partition` to select a queue and `--wait` to wait for completion. Remove `--core-only` after configuring both annotation databases for a full run. Use `--local --cores 64 --memory-gb 256` on a single allocated machine.
+Use `--memory-mode internal` at sites that assign memory automatically. The executor omits explicit memory flags and checks the configured budget against the grant. The default `explicit` requests memory from Slurm. See the [Slurm guide](docs/slurm.md), [internal budget template](templates/submit_internal.slurm) and [module reference](MODULE_INTERFACE.md).
 
-See [configuration](config/README.md), [Slurm guide in Chinese](docs/slurm.md), [batch example](templates/submit_multinode.slurm) and [workflow modules](MODULE_INTERFACE.md). The [historical v24 diagram](docs/assets/plant_rnaseq_workflow_en.png) illustrates the scientific steps.
+## Scientific checks
 
-## Standalone v26
-
-Check out or extract this source in a writable directory and create a new project from its templates. Supply your own reads, reference and databases. No earlier workflow checkout, environment, index or output tree is needed.
-
-```bash
-bash install_envs.sh --locked
-bash check_envs.sh
-bash new_project.sh /path/to/project
-# Edit config.yaml, samples.tsv and contrasts.tsv in the new project.
-bash run.sh --config /path/to/project/config.yaml --core-only --dry-run
-bash run.sh --config /path/to/project/config.yaml --core-only
-bash check_quality.sh --core-only /path/to/project
-```
-
-Keep the template sections in place. Core mode needs no eggNOG data. For a full run configure both eggNOG databases, taxonomy and OrgDB metadata, then omit `--core-only`.
-
-- Supply explicit read pairs and groups. Filename inference requires `metadata.allow_inferred_groups`. Swapping mates invalidates affected cleaning, alignment, counting and downstream results. Reference protein mappings must agree with counted gene IDs and selected transcripts.
-- The model preflight checks replication, confounding and rank. Positive log2FC means higher expression in the numerator. Review `significant`, `is_DEG`, `regulation`, optional shrinkage, joint BH for prespecified `primary_comparisons` and the separate thresholds of downstream modules.
+- Supply explicit read pairs and groups. Automatic group inference in the legacy suffix mode requires `metadata.allow_inferred_groups`. Discovery leaves groups blank unless a named capture supplies them. Swapping mates invalidates affected cleaning, alignment, counting and downstream results. Reference protein mappings must agree with counted gene IDs and selected transcripts.
+- The model preflight checks replication, confounding and rank. Ordinary contrasts compare numerator with denominator. For `~ genotype * time`, use `by`, `at` and optionally `baseline` for simple effects or differences of changes. See [interaction examples](config/contrasts.interaction.example.tsv). Review `significant`, `is_DEG`, `regulation`, optional shrinkage, joint BH for prespecified `primary_comparisons` and the separate thresholds of downstream modules.
 - ORA uses finite padj and selected log2FC in both single and intersection backgrounds. Coverage reports distinguish unknown IDs from missing annotations. WGCNA defaults to signed networks. Automatic power uses a matching scan type. Optional leave-one-out stability checks keep module membership fixed.
 - Each actual Snakemake invocation stores private snapshots and run metadata in `results/provenance/`. Fill in reference and database `release` fields when known. See [quality checks](docs/quality.md) and the [validation guide](validation/README.md).
 
@@ -49,14 +61,14 @@ Third-party tools keep their own licenses and citation requirements; see [THIRD_
 
 ## What the workflow covers
 
-| Stage | Main tools | Default outputs (under the project directory) |
+| Stage | Main tools | Outputs when enabled (under the project directory) |
 | --- | --- | --- |
 | Reference prep | gffread, longest-CDS selection, `map_fasta_ids` | `results/reference/` |
 | QC and cleaning | FastQC, fastp, MultiQC | `results/qc/` |
 | Alignment | HISAT2, samtools | `results/aligned/` |
 | Quantification | featureCounts, edgeR TMM helper | `results/quanti/` |
 | Differential expression | DESeq2 | `results/de/` |
-| Annotation | eggNOG-mapper v2 (eggNOG 5) and v3 (eggNOG 7), custom OrgDB | `results/annotations/` |
+| Annotation | eggNOG 5, eggNOG 7 or both, with a separate OrgDB for each | `results/annotations/` |
 | Overlap plots | Venn / UpSet | `results/venn/` |
 | ORA enrichment | clusterProfiler (GO / KEGG, including intersections) | `results/enrichment/` |
 | GSEA / GSVA | fgsea on Wald `stat`, GSVA + limma on normalized expression | `results/gsea_gsva/` |
@@ -64,47 +76,24 @@ Third-party tools keep their own licenses and citation requirements; see [THIRD_
 | Publication pathway figures | offline matplotlib schemes | `results/pathways_pub/` |
 | WGCNA | signed blockwise WGCNA, trait correlation, Cytoscape export, concentric-ring networks, hub annotation | `results/wgcna/` |
 
-Default DE thresholds used by downstream filters are `padj < 0.05` and `|log2FC| >= 1`, unless you change them in `config.yaml`. WGCNA is a separate signed network on independently filtered counts; it does not start from the DE gene list.
+Default DE thresholds used by downstream filters are `padj < 0.05` and `|log2FC| >= 1`, unless you change them in `config.yaml`. WGCNA uses independently filtered counts and defaults to a signed network.
 
 ## Architecture
 
-```
-FASTQ + genome/GTF
-        │
-        ▼
-  QC / fastp / HISAT2 / featureCounts
-        │
-        ▼
-     DESeq2 ──────────────────────────► Venn / UpSet
-        │
-        ├─ eggNOG 5 and/or eggNOG 7 ─► OrgDB ─► ORA enrichment
-        │                                 │
-        │                                 ├─► GSEA / GSVA
-        │                                 └─► Pathview (login node / network)
-        │                                         │
-        │                                         └─► pathway_pub (offline compute)
-        │
-        └─ raw counts ─► signed WGCNA ─► trait associations
-                                      └─► export / concentric-ring figures / hubs
-```
+[Vector roadmap](docs/assets/plant_rnaseq_workflow_en.svg) · [High-resolution PNG](docs/assets/plant_rnaseq_workflow_en.png)
 
-The only analysis entry is `run.sh`. `install_envs.sh` and `check_envs.sh` manage five pixi environments (`workflow`, `tools`, `r`, `eggnog5`, `eggnog7`). Publication figures use a separate `.venv_pathway_pub` created by `scripts/pathway_pub/install_pathway_pub_env.sh`; that environment must not be installed into a pixi prefix. `new_project.sh` copies the generic templates into a new project directory. `metadata.sh` can build sample and contrast tables. `check_run.sh` performs a lightweight post-run file check.
+![v27 workflow from paired reads and a reference through QC, expression and optional modules](docs/assets/plant_rnaseq_workflow_en.png)
+
+Gene counts feed differential analysis and WGCNA independently. Functional annotation starts with the reference proteins. Enrichment, pathway mapping and hub annotation require the relevant gene mappings. The diagram groups modules by purpose. Snakemake schedules work according to the actual file dependencies.
+
+The only analysis entry is `run.sh`. `install_envs.sh` and `check_envs.sh` manage five pixi environments (`workflow`, `tools`, `r`, `eggnog5`, `eggnog7`). Publication figures use a separate `.venv_pathway_pub` created by `scripts/pathway_pub/install_pathway_pub_env.sh`; that environment must not be installed into a pixi prefix. `new_project.sh` initializes a standalone project. `metadata.sh --discover` writes a sample draft only. See `bash pipeline/metadata.sh --help` for other modes. `check_run.sh` performs a lightweight post-run file check.
 
 Snakemake rules live in `rules/*.smk`. Failed jobs can be resumed with the same `run.sh` command. `--dry-run` plans the graph; it may still write `.snakemake` under the project directory, so do not dry-run inside a frozen official results tree.
 
-## Quick start
+For optional plotting environments, run these commands inside `pipeline/`.
 
-1. Install [pixi](https://pixi.sh) (or set `PIXI_BIN`) on Linux x86_64.
-2. From the workflow root: `bash install_envs.sh --locked` then `bash check_envs.sh`.
-3. `bash new_project.sh /path/to/project` and edit `/path/to/project/config.yaml`, `samples.tsv` and `contrasts.tsv`. Fill genome, annotation, eggNOG database paths, library type and OrgDB taxonomy fields. See [config/README.md](config/README.md).
-4. Plan: `./run.sh --config /path/to/project/config.yaml --dry-run`
-5. For local execution match `--cores` and `--memory-gb` to the available resources. For multi-node Slurm use the per-node settings above or the [multi-node template](templates/submit_multinode.slurm).
-6. After a full (or core) run: `bash check_run.sh /path/to/project`
-
-Optional environments:
-
-```
-bash scripts/install_cytoscape_plot_env.sh      # concentric-ring WGCNA figures
+```bash
+bash scripts/install_cytoscape_plot_env.sh
 bash scripts/pathway_pub/install_pathway_pub_env.sh
 ```
 
@@ -116,6 +105,8 @@ Choose one mode. Core mode starts with reads. Other partial modes require the up
 | --- | --- | --- |
 | *(none)* | Full DAG enabled by `config.yaml` | Filled config + FASTQ + references |
 | `--core-only` | FASTQ through DESeq2 and plots | Paired reads, reference and design tables |
+| `--report-only` | Refresh the offline report and selected files | Latest run succeeded in core or full mode with unchanged inputs and configuration |
+| `--eggnog5-only` | eggNOG 5 annotation and OrgDB plots | Representative protein FASTA and selections |
 | `--eggnog7-only` | eggNOG 7 annotation and OrgDB plots | Protein FASTA from reference prep |
 | `--orgdb-only {eggnog5\|eggnog7\|both}` | Rebuild OrgDB / plots | Existing mapper annotation files |
 | `--venn-only` | Venn / UpSet | DE contrast tables |

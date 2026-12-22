@@ -14,8 +14,10 @@ import sys
 import yaml
 
 from lib.eggnog_space import require_space
+from lib.annotation_plan import configure, sources
 from lib.execution import add_options, allocation_hosts, resolve_budget, submit
 from lib.provenance import record_run, resolve
+from lib.delivery import publish
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text().strip()
@@ -27,7 +29,9 @@ p.add_argument("--version", action="version", version="v" + VERSION)
 p.add_argument("--dry-run", action="store_true")
 p.add_argument("--force-all", action="store_true")
 mode = p.add_mutually_exclusive_group()
+mode.add_argument("--report-only", action="store_true", help="根据最近一次成功的核心或完整运行刷新离线汇总。")
 mode.add_argument("--core-only", action="store_true", help="原始双端读段至 DESeq2 和 MultiQC，不运行注释及可选模块。")
+mode.add_argument("--eggnog5-only", action="store_true")
 mode.add_argument("--eggnog7-only", action="store_true")
 mode.add_argument("--orgdb-only", choices=("eggnog5", "eggnog7", "both"))
 mode.add_argument("--venn-only", action="store_true")
@@ -53,11 +57,33 @@ if not isinstance(cfg, dict):
     p.error("config.yaml 应是一个 YAML 配置表。")
 try:
     budget = resolve_budget(a, cfg)
+    sources(cfg)
+    if a.gsea_gsva_only or a.wgcna_hub_only:
+        configure(cfg, "gsea-gsva" if a.gsea_gsva_only else "wgcna-hub")
 except ValueError as error:
     p.error(str(error))
+if type(cfg.get("final_results", True)) is not bool:
+    p.error("final_results 须为 true 或 false。")
+
+
+def make_report(run_dir=None):
+    try:
+        publish(cfg_path, cfg, run_dir)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        p.error(f"未生成最终汇总，分析文件保留在 results/。{error}")
+
+
+if a.report_only:
+    if a.dry_run:
+        print(f"计划从 {cfg_path.parent}/results 汇总离线报告。")
+    else:
+        make_report()
+    raise SystemExit(0)
 selected = "all"
 if a.core_only:
     selected = "core"
+elif a.eggnog5_only:
+    selected = "eggnog5"
 elif a.eggnog7_only:
     selected = "eggnog7"
 elif a.orgdb_only:
@@ -70,7 +96,7 @@ elif a.gsea_gsva_only:
     comparisons = list(gcfg.get("comparisons") or [])
     if not comparisons:
         p.error("请先在 gsea_gsva.comparisons 填写要分析的比较，例如 treated_vs_control。不会启动差异或全流程重跑。")
-    sources = list(gcfg.get("annotation_sources") or ["eggnog5", "eggnog7"])
+    gene_set_sources = list(gcfg.get("annotation_sources") or ["eggnog5", "eggnog7"])
     collections = gcfg.get("collections", ["GO_BP", "GO_CC", "GO_MF", "KEGG"])
     if not isinstance(collections, list) or not collections or any(
             name not in ("GO_BP", "GO_CC", "GO_MF", "KEGG") for name in collections):
@@ -80,7 +106,7 @@ elif a.gsea_gsva_only:
         required.append(resolve(cfg_path.parent, cfg[field]))
     for contrast in comparisons:
         required.append(cfg_path.parent / "results/de/contrasts" / f"{contrast}.tsv")
-    for source in sources:
+    for source in gene_set_sources:
         orgdb = cfg_path.parent / "results/annotations" / source / "orgdb"
         if any(name.startswith("GO_") for name in collections):
             required.append(orgdb / "gene2go.tsv")
@@ -99,7 +125,7 @@ elif a.wgcna_only or a.wgcna_export_only or a.wgcna_figures_only or a.wgcna_hub_
     # 运行模式的配置要求；不添加新的FASTQ/版本预检查。
     if not cfg.get("wgcna", {}).get("enabled", False):
         p.error("WGCNA局部入口需要项目配置 wgcna.enabled: true，并填写该配置段。")
-    if a.wgcna_hub_only and not cfg["wgcna"].get("hub", {}).get("enabled", True):
+    if a.wgcna_hub_only and not cfg["wgcna"].get("hub", {}).get("enabled", False):
         p.error("请先设置 wgcna.hub.enabled: true。")
     if (a.wgcna_export_only or a.wgcna_figures_only) and not cfg["wgcna"]["cytoscape"]["modules"]:
         p.error("请先在 wgcna.cytoscape.modules 填写实际非灰模块。")
@@ -137,6 +163,10 @@ elif a.wgcna_only or a.wgcna_export_only or a.wgcna_figures_only or a.wgcna_hub_
     selected = ("wgcna-hub" if a.wgcna_hub_only else
                 "wgcna-figures" if a.wgcna_figures_only else
                 "wgcna-export" if a.wgcna_export_only else "wgcna")
+try:
+    selected_sources = configure(cfg, selected)
+except ValueError as error:
+    p.error(str(error))
 hosts = []
 if budget.slurm:
     pixi = shutil.which(os.environ["PIXI_BIN"])
@@ -158,7 +188,7 @@ if budget.slurm:
 
 # 本地模式保留提前检查。多节点运行时主控与 worker 的本地盘可能不同，
 # 真正复制时仍由 eggnog7_annotation 在执行节点上核对一次。
-if not budget.slurm and not a.dry_run and selected in ("all", "eggnog7"):
+if not budget.slurm and not a.dry_run and selected in ("all", "eggnog7") and "eggnog7" in selected_sources:
     db = cfg.get("eggnog7") or {}
     if (db.get("database_dir") and db.get("scratch_dir") and
             (a.force_all or not (cfg_path.parent / "results/annotations/eggnog7/genes.emapper.annotations").is_file())):
@@ -199,7 +229,8 @@ if a.dry_run:
     cmd.append("--dry-run")
 if a.force_all:
     cmd.append("--forceall")
-allowed = {"eggnog7": ["eggnog7_annotation", "custom_orgdb", "plot_orgdb"],
+allowed = {"eggnog5": ["eggnog5_annotation", "custom_orgdb", "plot_orgdb"],
+           "eggnog7": ["eggnog7_annotation", "custom_orgdb", "plot_orgdb"],
            "enrichment": ["functional_enrichment", "plot_enrichment", "intersection_enrichment", "plot_intersection_enrichment"],
            "intersection-enrichment": ["intersection_enrichment", "plot_intersection_enrichment"],
            "pathway": ["pathway_data", "plot_pathways"],
@@ -226,7 +257,7 @@ with context as run_dir:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [plugin_path, env.get("PYTHONPATH")]))
         env["PLANT_SLURM_CONTEXT"] = json.dumps({
             "hosts": hosts, "cpus": budget.cpus, "memory_mb": budget.memory_mb,
-            "run_dir": str(run_dir)})
+            "run_dir": str(run_dir), "memory_mode": budget.memory_mode})
     with subprocess.Popen(cmd, env=env) as process:
         # Forward a batch termination request to Snakemake so it can close the
         # project lock, then mark the run failed even if no more tasks remained.
@@ -242,3 +273,6 @@ with context as run_dir:
         status = process.wait()
         if terminated or status:
             raise SystemExit(128 + signal.SIGTERM if terminated else status)
+
+if not a.dry_run and selected in ("all", "core") and cfg.get("final_results", True):
+    make_report(run_dir)

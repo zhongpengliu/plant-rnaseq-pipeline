@@ -7,14 +7,19 @@
 # 配置块的排列便于填写，不代表执行顺序；实际顺序由Snakefile的输入/输出依赖决定。
 
 # 项目名称，便于你识别不同物种或实验，可自行改名。
-# 当前分析命令不读取此字段；它不决定样本分组或结果文件的前缀。
+# 用于标识项目，不决定样本分组和结果文件前缀。
 project_id: CHANGE_ME
+
+# none 跳过注释，eggnog5 或 eggnog7 仅运行选中版本，both 运行两版。
+# 选单库会同步约束富集、GSEA/GSVA 及 hub。--core-only 始终跳过注释。
+annotation_mode: none
+final_results: true         # 成功后自动汇总图表，单独刷新请用 --report-only
 
 # metadata.sh 扫描原始双端 FASTQ 的目录。
 # null 表示未在这里填写；需要按后缀找文件时用 --raw-dir 提供目录。
 # 信息表每个样本已直接填写read1/read2时，可不扫描原始目录。
 # 正式分析从 samples.tsv 读取每对 FASTQ 的路径，不直接扫描本目录。
-raw_dir: null
+raw_dir: raw
 
 # 生成样本表和比较表：不同文件名和实验共用同一个 metadata.sh。
 # 此段只控制 metadata 生成；正式分析仍读取下面的 samples / contrasts。
@@ -27,6 +32,8 @@ metadata:
   # 可同时提供 read1 / read2 两列直接指定文件；每行两端一起填写，或一起留空后按后缀查找。
   # 信息表路径及表内相对 FASTQ 路径均以项目 config.yaml 所在目录为基准。
   sample_info: null
+  # --discover 可按完整文件名正则提取 sample 和 mate，默认识别常见双端命名。
+  filename_pattern: null
   allow_inferred_groups: false
   # 定向比较，如 [[treated, control]]，与 extra_comparisons 互斥；空列表沿用下面的自动规则。
   primary_pairs: []
@@ -224,16 +231,23 @@ eggnog7:
 
 # DESeq2：过滤后的原始 counts，全部输入样本建模一次，再按比较表提取各比较。
 # 不是把27样本合成一组，仍保留每个样本及其condition；不用TPM/TMM做差异检验。
-# 预过滤：只保留全部样本总原始counts>20的基因；没有可配置的DE min_count / min_samples。
+# 预过滤仅作用于 DESeq2，统计范围随阈值变化。
 # 详细规则、与counts-TMM/WGCNA过滤的区别、停用书中“每个样本>0”的原因见 README.zh-CN.md「表达量与差异分析」；原代码以注释保留在 scripts/run_deseq2.R。
 # 官方依据：https://bioconductor.org/packages/3.22/bioc/vignettes/DESeq2/inst/doc/DESeq2.html
 differential_expression:
 
   # 设计公式引用 samples.tsv 的列；~ condition 表示按处理分组解释计数差异。
   # 可写 ~ batch + condition 或 ~ subject + condition，但样本表必须有真实对应列，因素不能完全混淆。
-  # 仅接受加性设计，连续协变量应列入 continuous。多 lane 请先按生物样本合并。
+  # 支持加性项和一对分类交互因子，连续协变量列入 continuous。多 lane 请先按生物样本合并。
   # 加batch只在DE模型中考虑批次，不自动从PCA或独立WGCNA数据扣除批次。
+  # 交互设计示例 '~ batch + genotype * time'，比较表另填 by、at 和可选的 baseline。
   design: '~ condition'
+  paired_within: null       # 嵌套配对时填写重复测量因子，并在设计中加个体项
+  prefilter:
+    mode: total             # total / min_samples / none
+    min_total: 21           # total 保留总计数 >= 此值
+    min_count: 10           # min_samples 需至少有以下数量样本达到此计数
+    min_samples: 2
   continuous: []
   min_replicates: 2
   # 同一独立生物单位的标识列。null 自动识别 biological_id 或 subject。
@@ -266,8 +280,11 @@ differential_expression:
 # 官方依据：https://github.com/OpenGene/fastp/blob/v1.3.7/README.md
 fastp:
 
-  # R1接头序列；auto 使用软件自动识别，也可按建库说明填写已知接头碱基序列。
-  # 本模板固定开启双端接头自动检测；填写已知序列可帮助去除对应接头。
+  # 额外推断双端接头序列。低复杂度或高丰度转录本可能被误判，请核对 fastp 日志。
+  # false 仅关闭此项，保留双端重叠修剪及用户明确提供的接头序列。
+  detect_adapter_for_pe: true
+
+  # R1 接头。auto 由软件处理，已知准确接头时可填写碱基序列。
   adapter_sequence: auto
 
   # R2接头序列；auto 自动识别，也可填写已知R2接头。
@@ -362,12 +379,8 @@ venn:
   # 例如保存到 results/venn/treated_vs_control；列表各项需与差异结果的contrast_id精确一致。
   # 列表顺序对应数字区域各位：1在该集合，0不在；三集合的011是第二/第三共有且不在第一。
   # regions保留数字名单，regions_named保留易读名单，regions.tsv对应两种名称。
-  plots:
-
-    # 这一组图的目录标签；下面三个条目分别是三份差异比较的基因集合。
-    # 它们对应不同时间点的处理/对照比较，每份比较各自保留组内生物学重复。
-    treated_vs_control:
-      - treated_vs_control
+  # 例如 {two_conditions: [A_vs_C, B_vs_C]}。只填写本项目的比较 ID。
+  plots: {}
 
 # 统一论文风格：只控制自写图的显示和导出，不改表达矩阵、差异比较或 WGCNA 网络。
 # FastQC、fastp 和 MultiQC 的软件原生报告保持原样；它们不读取本段。
@@ -377,6 +390,7 @@ venn:
 # 官方依据：https://ggplot2.tidyverse.org/reference/ggsave.html
 # 热图：https://cran.r-project.org/package=pheatmap；SVG：https://svglite.r-lib.org/
 plotting:
+  de_heatmap_top: 40        # 每个比较按 padj 取显著差异基因，保留该比较涉及的样本重复
 
   # 英文字体族名称，默认Times New Roman（新罗马）。这不是字体文件的路径。
   # Linux 若未安装 Times New Roman，将按 DejaVu Sans / Noto Sans / Liberation Serif / sans-serif 回退，
@@ -483,7 +497,7 @@ wgcna:
   # 关键模块与候选基因筛选：只读取已有网络/性状/差异结果，不重新建网。
   # WGCNA开启后默认接入全流程；--wgcna-only仍只建网/关联，随后用--wgcna-hub-only。
   hub:
-    enabled: true
+    enabled: false
     traits: []                  # []为所有性状；也可填 [trait_1]
     module_min_abs_r: 0.6        # 自动筛选要求 |r| >= 此值
     module_padj: 0.05            # 已有全体模块×性状BH值严格小于此值，不重新校正
@@ -546,6 +560,7 @@ orgdb:
 # 可通过 --local 或 --slurm 切换。详见 docs/slurm.md。以下为同规格节点的示例。
 executor: local
 slurm:
+  memory_mode: explicit      # internal 使用站点默认内存配额，不显式向 sbatch 和 srun 申请内存
   nodes: 2                   # --nodes
   cpus_per_node: 64          # --cpus-per-node，单个任务不能跨节点
   memory_gb_per_node: 256    # --memory-gb-per-node，GiB，每节点独立核算
@@ -556,7 +571,7 @@ slurm:
   time: "24:00:00"           # --time，可写 "2-00:00:00"；必须加引号，null 用集群默认值
 
 # 前两个字段是本地预算。Slurm 模式使用上面的每节点预算，其余每规则字段两种模式共用。
-# *_memory_mb 是 Snakemake 的调度请求。Slurm 将其作为 MiB 传给 srun --mem，实际限制由站点配置决定。
+# *_memory_mb 是 Snakemake 的调度请求。explicit 模式按 MiB 传给 srun，internal 模式仅在流程内核算。
 # 增加申请不会预分配同量内存；软件实际占用取决于数据和参数，预算应留出节点余量。
 # 每项任务的线程上限是单台节点的 CPU 预算，固定单线程步骤不会因提高预算自动并行。
 # 官方依据：https://snakemake.readthedocs.io/en/stable/snakefiles/rules.html#resources
@@ -680,7 +695,7 @@ enrichment:
   annotation_sources: [eggnog5, eggnog7]
 
   # 必须是 contrasts.tsv 中存在的比较 ID；方向沿用 numerator 相对 denominator。
-  comparisons: [treated_vs_control]
+  comparisons: []
 
   # 前景要求有限padj严格小于gene_padj_cutoff，且有限log2FoldChange满足|log2FC|>=min_abs_log2fc。
   # 输入为results/de/contrasts/{contrast}.tsv的gene_id、padj、log2FoldChange列；gene_padj_cutoff不是通路p.adjust阈值。
@@ -726,7 +741,7 @@ pathway_visualization:
   kegg_cache: .cache/kegg_pathways
 
 # 预排序 GSEA 与 GSVA。默认关闭，不改变差异、WGCNA 或 ORA 富集参数。
-# 已有项目如需补做 GSEA/GSVA，应另写一份配置调用 --gsea-gsva-only，不要改原 config.yaml，也不要把整份项目切到新模板上重跑全流程。
+# 已有项目可在同一项目目录另存配置后调用 --gsea-gsva-only，避免把整份项目切到新模板上重跑全流程。
 # 排序指标固定为 DESeq2 Wald stat；基因集大小默认与 ORA 富集一致（10–500）。
 # GSVA 使用 log2(normalized_counts + 1) 与 gsvaParam(kcdf="Gaussian")，不丢弃 WGCNA 过滤掉的基因。
 gsea_gsva:

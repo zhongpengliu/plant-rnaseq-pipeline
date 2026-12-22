@@ -58,6 +58,12 @@ main <- function() {
     stop("比较因子必须在模型样本信息中存在，且分子、分母为两个不同分组。")
   if (!all(groups %in% as.character(samples[[factor_name]]))) stop("比较中的分组在模型中不存在。")
   samples <- samples[as.character(samples[[factor_name]]) %in% groups, , drop = FALSE]
+  if ("by" %in% names(contrast) && !is.na(contrast$by) && nzchar(contrast$by)) {
+    strata <- na.omit(c(contrast$at, contrast$baseline))
+    if (!contrast$by %in% names(samples) || !length(strata) ||
+        !all(strata %in% samples[[contrast$by]])) stop("通路图缺少交互比较所需样本。")
+    samples <- samples[samples[[contrast$by]] %in% strata, , drop = FALSE]
+  }
   samples <- samples[, c("sample_id", setdiff(names(samples), "sample_id")), drop = FALSE]
 
   de <- read_tsv_missing(opt[["de-results"]])
@@ -148,6 +154,8 @@ main <- function() {
   summary$factor <- rep(factor_name, nrow(summary))
   summary$numerator <- rep(groups[1L], nrow(summary))
   summary$denominator <- rep(groups[2L], nrow(summary))
+  for (field in intersect(c("by", "at", "baseline"), names(contrast)))
+    summary[[field]] <- rep(contrast[[field]], nrow(summary))
   summary$gene_padj_cutoff <- rep(alpha, nrow(summary))
   summary$min_abs_log2fc <- rep(min_fc, nrow(summary))
   summary$lfc_source <- rep(if (is.null(opt[["lfc-source"]])) "raw" else opt[["lfc-source"]], nrow(summary))

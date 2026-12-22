@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# v26 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
+# v27 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
 script_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 if (!file.exists(script_file)) script_file <- gsub("~+~", " ", script_file, fixed = TRUE)
 lib <- file.path(dirname(normalizePath(script_file)), "lib")
@@ -16,6 +16,8 @@ if (!requireNamespace("GSVA", quietly = TRUE) || !"gsvaParam" %in% getNamespaceE
 suppressPackageStartupMessages(library(ggplot2))
 cfg <- yaml::read_yaml(opt$config)
 gcfg <- cfg$gsea_gsva
+if (isTRUE(cfg$annotation_mode %in% c("eggnog5", "eggnog7")))
+  gcfg$annotation_sources <- cfg$annotation_mode
 project <- normalizePath(if (is.null(opt$project)) dirname(opt$config) else opt$project, mustWork = TRUE)
 metadata_path <- function(key) {
   if (!is.null(opt[[key]])) return(opt[[key]])
@@ -256,11 +258,16 @@ params <- list(project = project, outdir = outdir, smoke = smoke, contrasts = as
 yaml::write_yaml(params, file.path(outdir, "parameters.yaml"))
 details <- vapply(seq_len(nrow(x$comparisons)), function(i) {
   row <- x$comparisons[i, ]
+  if (nzchar(row$by)) {
+    question <- sprintf("(%s / %s) in %s=%s", row$numerator, row$denominator, row$by, row$at)
+    if (nzchar(row$baseline)) question <- paste0(question, " vs the same ratio in ", row$by, "=", row$baseline)
+    return(paste("-", row$contrast_id, question))
+  }
   values <- x$meta[[row$factor]]
   sprintf("- %s (%s) — %s (n=%d) / %s (n=%d)", row$contrast_id, row$factor, row$numerator,
           sum(values == row$numerator), row$denominator, sum(values == row$denominator))
 }, "")
-writeLines(c("# GSEA 与 GSVA（v26）", "",
+writeLines(c("# GSEA 与 GSVA（v27）", "",
   if (smoke) "本次为小规模验证。" else "本次按配置运行。请以两个 summary 表列出的结果为准，忽略旧配置留下的文件。",
   sprintf("纳入 %d 个样本，设计为 %s。以下列出分子组和分母组，n 为样本数。", ncol(x$expr), params$design),
   details, "",

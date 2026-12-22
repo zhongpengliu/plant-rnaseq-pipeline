@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Publication-grade technical roadmap for plant-rnaseq-pipeline v24 (EN / ZH).
+"""Technical roadmap for the current plant-rnaseq-pipeline release (EN / ZH).
 
 Writes docs/assets/plant_rnaseq_workflow_{en,zh}.{svg,png}.
-Requires: cairosvg, pillow, and the fonts Inter, DejaVu Sans Mono, Noto Sans CJK SC
+Requires: cairosvg, pillow, and the fonts DejaVu Sans, DejaVu Sans Mono, Noto Sans CJK SC
 (override font files with ROADMAP_FONT_EN / ROADMAP_FONT_ZH / ROADMAP_FONT_MONO).
 Usage: python build_rnaseq_roadmap.py [OUTPUT_DIR]
 """
@@ -44,14 +44,14 @@ STAGES = {
 }
 
 FONT_FILES = {
-    "en": {"reg": os.environ.get("ROADMAP_FONT_EN", "/usr/share/fonts/truetype/sand-box/google/Inter/Inter-VariableFont_opsz,wght.ttf"), "idx": 0,
+    "en": {"reg": os.environ.get("ROADMAP_FONT_EN", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"), "idx": 0,
            "bold_scale": 1.06},
     "zh": {"reg": os.environ.get("ROADMAP_FONT_ZH", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"), "idx": 2, "bold_scale": 1.0},
 }
 MONO_FILE = os.environ.get("ROADMAP_FONT_MONO", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 FAMILY = {
-    "en": "Inter, 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif",
-    "zh": "'Noto Sans CJK SC', Inter, 'DejaVu Sans', sans-serif",
+    "en": "'DejaVu Sans', 'Noto Sans CJK SC', sans-serif",
+    "zh": "'Noto Sans CJK SC', 'DejaVu Sans', sans-serif",
 }
 MONO = "'DejaVu Sans Mono', monospace"
 
@@ -114,81 +114,90 @@ class Canvas:
 
 
 # ----------------------------------------------------------------- content
+VERSION = (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip()
 T = {
     "en": {
-        "title": "plant-rnaseq-pipeline v24 · technical roadmap",
-        "subtitle": "Snakemake DAG launched by run.sh --config config.yaml · resumable · eggNOG 5 and eggNOG 7 results kept separate",
+        "title": f"plant-rnaseq-pipeline v{VERSION} · technical roadmap",
+        "subtitle": "Independent source tree in each project  ·  One reference in config.yaml  ·  Local execution or Slurm across one or more nodes",
         "s0": "Stage 0 · Inputs & validation",
         "inputs": [
             ("Paired-end RNA-seq", ["FASTQ (R1 / R2)"], False),
             ("Reference genome", ["FASTA + GTF / GFF3"], False),
-            ("Sample & contrast tables", ["samples.tsv · contrasts.tsv"], False),
+            ("Study design", ["samples.tsv · contrasts.tsv"], False),
             ("Trait matrix", ["numeric phenotypes", "optional · WGCNA only"], True),
         ],
-        "env_title": "Entry, environment & checks",
-        "env_lines": ["Pixi-locked environments (pixi.lock) drive Snakemake",
-                      "metadata.sh builds tables · rejects duplicate FASTQ"],
-        "env_chips": ["install_envs.sh", "check_envs.sh", "metadata.sh", "run.sh --dry-run", "check_run.sh"],
+        "env_title": "Initialize, install and validate",
+        "env_lines": ["Verify R1/R2, biological units, design rank and contrasts",
+                      "Set the CPU and memory budget per node before submission"],
+        "env_chips": ["new_project.sh", "install_envs.sh", "metadata.sh --discover", "run.sh --dry-run"],
         "s1": "Stage 1 · QC, alignment & quantification",
         "s1_items": [
             ("Read QC & trimming", ["fastp · FastQC · MultiQC"], []),
             ("Splice-aware alignment", ["HISAT2 → sorted BAM (samtools, BAI / CSI)"], []),
             ("Gene quantification", ["featureCounts · strand-aware", "unstranded / FR / RF"], []),
-            ("Expression matrices & sample QC", ["raw counts · TPM · VST", "PCA · sample-distance heatmap"], []),
+            ("Expression matrices & sample QC", ["raw counts · CPM · TPM · VST", "PCA · sample distances and correlations"], []),
         ],
         "s2": "Stage 2 · Differential expression & intersections",
         "s2_items": [
-            ("DESeq2 model", ["design ~ condition · Wald test", "both directions for every contrast"], []),
-            ("DEG calling", ["padj < 0.05  &  |log2FC| ≥ 1", "all / up / down contrast tables"], []),
-            ("Multi-contrast intersections", ["Venn (2–4 sets) · UpSet (2–9 sets)"], ["--venn-only"]),
+            ("DESeq2 model", ["Additive or two-factor interaction design",
+                                "Independent or paired biological units"], []),
+            ("Prespecified contrasts", ["Within-group effects and differences in changes",
+                                          "Wald tests · optional joint BH adjustment"], []),
+            ("DEG tables and plots", ["Defaults  ·  padj < 0.05 and |log2FC| ≥ 1", "All / up / down · volcano plots and heatmaps"], []),
+            ("Optional set comparisons", ["Venn (2–4 sets) · UpSet (2–9 sets)"], ["--venn-only"]),
         ],
         "s3": "Stage 3 · Functional annotation & enrichment",
         "s3_items": [
-            ("Longest-CDS proteome", ["one representative protein per gene"], []),
-            ("Dual eggNOG annotation", ["eggNOG 5 (mapper 2.1.15)  ‖  eggNOG 7 (mapper 3.0)"], ["--eggnog7-only"]),
+            ("Longest-CDS proteome", ["One representative protein per coding gene"], []),
+            ("Optional functional annotation", ["Off by default · eggNOG 5, 7 or both separately"], ["--eggnog5-only", "--eggnog7-only"]),
             ("Custom OrgDb per source", ["GO · KEGG · COG mappings"], ["--orgdb-only"]),
             ("ORA · GSEA · GSVA", ["GO / KEGG over-representation + intersections",
-                                  "GSEA: fgseaMultilevel on Wald stat · GSVA"],
+                                  "Wald statistic for GSEA · expression for GSVA"],
              ["--enrichment-only", "--intersection-enrichment-only", "--gsea-gsva-only"]),
         ],
-        "s4": "Stage 4 · Co-expression network (signed WGCNA)",
+        "s4": "Stage 4 · Optional co-expression analysis",
         "s4_items": [
-            ("Signed WGCNA · single block", ["independent count filter → VST",
-                                            "automatic soft threshold (scale-free R² > 0.8)"], ["--wgcna-only"]),
+            ("WGCNA in one or multiple blocks", ["independent count filter → VST",
+                                            "Signed by default · automatic or fixed power"], ["--wgcna-only"]),
             ("Module–trait association", ["eigengene Pearson r · BH-adjusted", "gene significance (GS) · kME"], []),
             ("Hub genes & Cytoscape export", ["hubs annotated with eggNOG (Stage 3)"],
              ["--wgcna-hub-only", "--wgcna-export-only"]),
             ("Concentric-ring network figures", ["publication layout from export tables"], ["--wgcna-figures-only"]),
         ],
-        "s5": "Stage 5 · Dual-track pathway visualization",
-        "trackA": "Track A · login node (internet)",
-        "trackB": "Track B · compute node (fully offline)",
+        "s5": "Stage 5 · Optional pathway visualization",
+        "trackA": "A · Pathview with KEGG maps or cache",
+        "trackB": "B · Offline rendering from pathway tables",
         "a_items": [
             ("Pathview KEGG mapping", ["signed log2FC on KO nodes", "KGML / map cache reused offline"], []),
             ("Paper-style pathway heatmaps", ["VST row z-scores of pathway genes"], ["--pathway-only"]),
             ("Outputs", ["results/pathways/<source>/<contrast>/"], []),
         ],
         "b_items": [
-            ("Publication pathway schematics", ["9 curated KEGG maps · PDF / SVG / PNG"], []),
+            ("Publication pathway schematics", ["Curated KEGG maps · PDF / SVG / PNG"], []),
             ("Enzyme colouring by log2FC", ["__COLORBAR__"], ["--pathway-pub-only"]),
-            ("Outputs", ["results/pathways_pub/ · never overwrites Track A"], []),
+            ("Outputs", ["results/pathways_pub/"], []),
         ],
-        "cb_low": "low", "cb_high": "high", "cb_grey": "not detected / not DE",
+        "cb_low": "down", "cb_high": "up", "cb_grey": "not detected / not DE",
         "ab_label": "gene_ko.tsv · pathway_genes.tsv",
         "lab_01": "FASTQ · reference · tables",
         "lab_03": "genome + annotation",
         "lab_12": "counts",
-        "lab_23": "DEG sets · Wald stat",
+        "lab_23": "DEGs · Wald",
         "lab_14": "raw counts + traits",
         "lab_25": "log2FC",
         "lab_35": "KO / KEGG mapping",
+        "delivery": [
+            ("Run record", "results/provenance/ · inputs, parameters and status"),
+            ("Quality checks", "check_quality.sh · then run.sh --report-only"),
+            ("Offline report", "final_results/report.html · selected tables and plots"),
+        ],
         "legend_solid": "data flow",
         "legend_dash": "optional input",
-        "legend_chip": "run.sh partial mode (requires upstream outputs; never reruns raw data)",
+        "legend_chip": "run.sh module option · requires the specified upstream inputs",
     },
     "zh": {
-        "title": "plant-rnaseq-pipeline v24 · 技术路线图",
-        "subtitle": "由 run.sh --config config.yaml 启动 Snakemake 依赖图 · 中断可续跑 · eggNOG 5 与 eggNOG 7 结果分开保存",
+        "title": f"plant-rnaseq-pipeline v{VERSION} · 技术路线图",
+        "subtitle": "每个项目独立保存 pipeline/ 源码  ·  在 config.yaml 指定一套参考  ·  支持本地运行与 Slurm 单节点或多节点并行",
         "s0": "阶段 0 · 输入与自检",
         "inputs": [
             ("双端 RNA-seq 数据", ["FASTQ（R1 / R2）"], False),
@@ -196,65 +205,71 @@ T = {
             ("样本表与比较表", ["samples.tsv · contrasts.tsv"], False),
             ("性状矩阵", ["数值型表型", "可选 · 仅用于 WGCNA"], True),
         ],
-        "env_title": "入口、环境与自检",
-        "env_lines": ["Pixi 锁定环境（pixi.lock）驱动 Snakemake",
-                      "metadata.sh 生成样本/比较表 · 拒绝重复 FASTQ"],
-        "env_chips": ["install_envs.sh", "check_envs.sh", "metadata.sh", "run.sh --dry-run", "check_run.sh"],
+        "env_title": "初始化项目、安装环境并预检",
+        "env_lines": ["检查双端配对、生物学重复、模型秩和比较方向",
+                      "提交前确认每个节点的 CPU 和内存预算"],
+        "env_chips": ["new_project.sh", "install_envs.sh", "metadata.sh --discover", "run.sh --dry-run"],
         "s1": "阶段 1 · 质控、比对与定量",
         "s1_items": [
             ("读段质控与清洗", ["fastp · FastQC · MultiQC"], []),
             ("剪接感知比对", ["HISAT2 → 排序 BAM（samtools，BAI / CSI）"], []),
             ("基因定量", ["featureCounts · 可配链特异性", "unstranded / FR / RF"], []),
-            ("表达矩阵与样本质控", ["原始 counts · TPM · VST", "PCA · 样本距离热图"], []),
+            ("表达矩阵与样本质控", ["原始 counts · CPM · TPM · VST", "PCA · 样本距离与相关性"], []),
         ],
         "s2": "阶段 2 · 差异表达与交集",
         "s2_items": [
-            ("DESeq2 建模", ["design ~ condition · Wald 检验", "每组比较双向输出"], []),
-            ("差异基因判定", ["padj < 0.05 且 |log2FC| ≥ 1", "all / up / down 比较结果表"], []),
-            ("多组比较交集", ["Venn（2–4 组）· UpSet（2–9 组）"], ["--venn-only"]),
+            ("DESeq2 建模", ["加性设计或双因素交互设计", "支持独立取样和明确个体编号的配对设计"], []),
+            ("预先定义比较", ["材料内变化，或材料间变化量之差", "Wald 检验 · 可选跨比较联合 BH 校正"], []),
+            ("差异基因判定与作图", ["默认 padj < 0.05 且 |log2FC| ≥ 1", "全部 / 上调 / 下调差异表 · 火山图与热图"], []),
+            ("可选的多组交集", ["Venn（2–4 组）· UpSet（2–9 组）"], ["--venn-only"]),
         ],
         "s3": "阶段 3 · 功能注释与富集",
         "s3_items": [
-            ("最长 CDS 蛋白集", ["每个基因保留一条代表蛋白"], []),
-            ("eggNOG 双版本注释", ["eggNOG 5（mapper 2.1.15）‖ eggNOG 7（mapper 3.0）"], ["--eggnog7-only"]),
+            ("最长 CDS 蛋白集", ["每个编码基因保留一条代表蛋白"], []),
+            ("按需选择功能注释", ["默认跳过 · 可选 eggNOG 5、7 或两版分别计算"], ["--eggnog5-only", "--eggnog7-only"]),
             ("分版本自建 OrgDb", ["GO · KEGG · COG 映射"], ["--orgdb-only"]),
             ("ORA · GSEA · GSVA", ["GO / KEGG 过代表富集 + 交集富集",
-                                  "GSEA：fgseaMultilevel（Wald stat）· GSVA"],
+                                  "GSEA 使用 Wald 统计量 · GSVA 使用表达量"],
              ["--enrichment-only", "--intersection-enrichment-only", "--gsea-gsva-only"]),
         ],
-        "s4": "阶段 4 · 共表达网络（signed WGCNA）",
+        "s4": "阶段 4 · 可选共表达网络分析",
         "s4_items": [
-            ("单块 signed WGCNA", ["独立 counts 过滤 → VST", "自动选择软阈值（无标度 R² > 0.8）"], ["--wgcna-only"]),
+            ("单块或分块 WGCNA 建网", ["独立 counts 过滤 → VST", "默认 signed 网络 · 可自动或手动选择软阈值"], ["--wgcna-only"]),
             ("模块–性状关联", ["特征基因 Pearson r · BH 校正", "基因显著性（GS）· kME"], []),
             ("枢纽基因与 Cytoscape 导出", ["枢纽基因使用 eggNOG 注释（阶段 3）"],
              ["--wgcna-hub-only", "--wgcna-export-only"]),
             ("同心环发表级网络图", ["基于导出表绘制，不重跑建网"], ["--wgcna-figures-only"]),
         ],
-        "s5": "阶段 5 · 双轨通路可视化",
-        "trackA": "轨道 A · 登录节点（需联网）",
-        "trackB": "轨道 B · 计算节点（完全离线）",
+        "s5": "阶段 5 · 可选通路可视化",
+        "trackA": "A · Pathview 在线取图或读取已有缓存",
+        "trackB": "B · 由通路数据表离线绘图",
         "a_items": [
             ("Pathview KEGG 通路映射", ["KO 节点按带符号 log2FC 着色", "KGML / 底图缓存可离线复用"], []),
             ("论文风格通路热图", ["通路基因 VST 行 Z 分数"], ["--pathway-only"]),
             ("输出", ["results/pathways/<来源>/<比较>/"], []),
         ],
         "b_items": [
-            ("发表级通路矢量示意图", ["9 条精选 KEGG 通路 · PDF / SVG / PNG"], []),
+            ("发表级通路矢量示意图", ["精选 KEGG 通路 · PDF / SVG / PNG"], []),
             ("酶色块按 log2FC 着色", ["__COLORBAR__"], ["--pathway-pub-only"]),
-            ("输出", ["results/pathways_pub/ · 不覆盖轨道 A 结果"], []),
+            ("输出", ["results/pathways_pub/"], []),
         ],
         "cb_low": "下调", "cb_high": "上调", "cb_grey": "未检出 / 非显著",
         "ab_label": "gene_ko.tsv · pathway_genes.tsv",
         "lab_01": "FASTQ · 参考 · 样本表",
         "lab_03": "基因组 + 注释",
         "lab_12": "counts",
-        "lab_23": "差异基因集 · Wald stat",
+        "lab_23": "差异集 · Wald",
         "lab_14": "原始 counts + 性状",
         "lab_25": "log2FC",
         "lab_35": "KO / KEGG 映射",
+        "delivery": [
+            ("运行记录", "results/provenance/ · 输入、参数与运行状态"),
+            ("核验并刷新报告", "先运行 check_quality.sh，再用 run.sh --report-only 更新"),
+            ("离线报告", "final_results/report.html · 汇总本次选定的表格与图片"),
+        ],
         "legend_solid": "数据流",
         "legend_dash": "可选输入",
-        "legend_chip": "run.sh 局部运行模式（需已有上游结果，不重跑原始数据）",
+        "legend_chip": "run.sh 局部运行选项 · 请先核对该模块需要的上游文件",
     },
 }
 
@@ -389,7 +404,7 @@ def build(lang: str):
 
     # ---- stage 0
     s0_y = y0 + 62
-    s0_h = 150
+    s0_h = 168
     s0_w = W - 2 * PAD
     panel(cv, PAD, s0_y, s0_w, s0_h, t["s0"], 0)
     in_top = s0_y + HEAD_H + 16
@@ -515,8 +530,18 @@ def build(lang: str):
     cv.path(f"M{c3:.1f},{rb_bot + 2:.1f} L{c3:.1f},{rc_y - 4:.1f}")
     label(cv, c3 + 10, rb_bot + ROW_GAP / 2 + 4, t["lab_35"])
 
+    # ---- project outputs from a successful core or full analysis
+    out_y = rc_y + rc_h + 22
+    cv.rect(PAD, out_y, W - 2 * PAD, 70, "#F2F6F6", STAGES[2]["stroke"], r=10)
+    for i, (title, line) in enumerate(t["delivery"]):
+        cx = xs[i] + COL_W / 2
+        if i:
+            x = xs[i] - COL_GAP / 2
+            cv.path(f"M{x:.1f},{out_y + 14:.1f} v42", stroke="#B7CCCA", sw=1, marker=False)
+        cv.text(cx, out_y + 29, title, 15, weight=650, fill=STAGES[2]["stroke"], max_w=COL_W)
+        cv.text(cx, out_y + 50, line, 12.5, fill=MUTED, max_w=COL_W)
     # ---- legend
-    ly = rc_y + rc_h + 34
+    ly = out_y + 70 + 34
     lx = PAD
     cv.path(f"M{lx:.1f},{ly - 4:.1f} L{lx + 30:.1f},{ly - 4:.1f}")
     cv.text(lx + 40, ly, t["legend_solid"], 11.5, anchor="start", fill=MUTED)

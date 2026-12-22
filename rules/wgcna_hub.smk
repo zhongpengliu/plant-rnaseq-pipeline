@@ -2,7 +2,7 @@
 # 由主 Snakefile 在 wgcna.smk 后 include；启用条件与拆分前完全相同。
 if config.get("wgcna", {}).get("enabled", False):
     # 关键模块与候选基因筛选独立运行；旧项目缺少 hub 段时使用脚本默认值。
-    if config["wgcna"].get("hub", {}).get("enabled", True):
+    if config["wgcna"].get("hub", {}).get("enabled", False):
         HUB_CONFIG = config["wgcna"].get("hub", {})
         HUB_SOURCE = HUB_CONFIG.get("annotation_source", "eggnog5")
         if HUB_SOURCE not in ("eggnog5", "eggnog7"):

@@ -60,7 +60,7 @@ stopifnot(nrow(contrasts) == 72L)
 # 把脚本复制到含空格的独立目录，验证真实 Rscript 的 --file 路径解析。
 code <- file.path(work, "script source with spaces")
 dir.create(code, showWarnings = FALSE)
-file.copy(file.path(root, "scripts", c("run_deseq2.R", "plot_deseq2.R", "plot_style.R")), code, overwrite = TRUE)
+file.copy(file.path(root, "scripts", c("run_deseq2.R", "sample_statistics.R", "plot_deseq2.R", "plot_style.R")), code, overwrite = TRUE)
 dir.create(file.path(code, "lib"))
 stopifnot(all(file.copy(file.path(root, "scripts/lib", c("common.R", "design.R")), file.path(code, "lib"))))
 run_de <- function(label, plotting) {
@@ -75,16 +75,21 @@ run_de <- function(label, plotting) {
     "--contrasts", file.path(work, "contrasts.tsv"), "--threads", "1", "--outdir", output)),
     stdout = log, stderr = log))
   if (status != 0) stop(paste(readLines(log), collapse = "\n"))
+  status <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), shQuote(c(
+    file.path(code, "sample_statistics.R"), "--model", file.path(output, "deseq2_dataset.rds"),
+    "--outdir", output)), stdout = log, stderr = log))
+  if (status != 0) stop(paste(readLines(log), collapse = "\n"))
   plot_de(output, config_path, log)
   output
 }
 plot_de <- function(output, config_path, log) {
   scientific <- c("normalized_counts.tsv", "size_factors.tsv", "de_results.tsv", "deseq2_dataset.rds",
+                  "sample_statistics.rds", "sample_correlations.tsv", "pca_scores.tsv",
                   file.path("contrasts", paste0(contrasts$contrast_id, ".tsv")))
   before <- tools::md5sum(file.path(output, scientific))
   status <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"), shQuote(c(
     file.path(code, "plot_deseq2.R"), "--plot-config", config_path,
-    "--model", file.path(output, "deseq2_dataset.rds"), "--outdir", output)), stdout = log, stderr = log))
+    "--statistics", file.path(output, "sample_statistics.rds"), "--outdir", output)), stdout = log, stderr = log))
   if (status != 0) stop(paste(readLines(log), collapse = "\n"))
   stopifnot(identical(before, tools::md5sum(file.path(output, scientific))))
 }
@@ -99,13 +104,17 @@ config$plotting <- display
 changed_config <- file.path(work, "changed display only config.yaml")
 yaml::write_yaml(config, changed_config)
 plot_de(changed, changed_config, file.path(work, "changed display only.log"))
-tables <- c("normalized_counts.tsv", "size_factors.tsv", "de_results.tsv", "pca_scores.tsv")
+tables <- c("normalized_counts.tsv", "size_factors.tsv", "de_results.tsv", "pca_scores.tsv", "sample_correlations.tsv")
 for (table in tables) stopifnot(identical(readLines(file.path(new, table)), readLines(file.path(changed, table))))
 stopifnot(isTRUE(all.equal(readRDS(file.path(new, "deseq2_dataset.rds")),
                           readRDS(file.path(changed, "deseq2_dataset.rds")))))
 dds <- readRDS(file.path(new, "deseq2_dataset.rds"))
 vst <- DESeq2::varianceStabilizingTransformation(dds, blind = FALSE)
 values <- SummarizedExperiment::assay(vst)
+corr <- read_tsv(file.path(new, "sample_correlations.tsv"))
+stopifnot(identical(corr$sample_id, colnames(values)),
+          identical(names(corr)[-1L], colnames(values)),
+          max(abs(as.matrix(corr[,-1L]) - stats::cor(values))) < 1e-12)
 variable <- which(apply(values, 1L, var) > 0)
 reference <- DESeq2::plotPCA(vst[variable, ], intgroup = "condition", ntop = 500L, returnData = TRUE)
 coordinates <- read_tsv(file.path(new, "pca_scores.tsv"))

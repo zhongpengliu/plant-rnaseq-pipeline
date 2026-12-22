@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file: data:">
+<link rel="icon" href="data:,">
+<title>$project · 植物转录组分析</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;font:15px/1.6 system-ui,sans-serif;color:#192f35}
+main,header>div{max-width:1180px;margin:auto;padding:26px 32px}header{background:#0c3939;color:#f7fcf8}
+header>div{padding-top:34px;padding-bottom:38px}header small{font-size:12px;letter-spacing:.17em;color:#95deca;font-weight:750}
+h1{font-size:clamp(26px,4vw,44px);margin:9px 0 18px;line-height:1.25;overflow-wrap:anywhere}
+nav{display:flex;gap:22px;flex-wrap:wrap}nav a{color:#d1f5e9}
+a{color:#006861;text-decoration:underline;text-underline-offset:3px}a:hover{color:#b45730}
+h2{font-size:21px;margin:0 0 8px}p{margin:6px 0 15px}small,p,footer{color:#4a6468}
+section{background:white;padding:24px 26px;margin:0 0 20px;border:1px solid #dce5df;border-radius:14px}
+.stats,.images{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 20px}
+.stats div{background:white;border-top:4px solid #248976;padding:15px 20px;border-radius:6px;box-shadow:0 2px 4px #2237270a}
+.stats b{display:block;font-size:30px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.35}
+.images{grid-template-columns:1fr 1fr}figure{margin:0;min-width:0}figure img{display:block;width:100%;height:auto}
+figcaption{text-align:center;color:#395c60;font-size:14px;margin:8px}code{background:#eef4f3;padding:3px 7px;border-radius:4px}
+.scroll{overflow:auto;max-height:500px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px;border-bottom:1px solid #e5ece9}
+th{background:#eef5f2;position:sticky;top:0;z-index:1;color:#39565a}td a{margin-right:12px}
+.bar{width:156px;height:11px;border-radius:2px;background:#eef2f2;display:flex;overflow:hidden}
+.up,.down{display:block}.up{background:#be4837}.down{background:#22689a}
+.hot{color:#ac3c2e}.cool{color:#205e90}
+input{padding:9px 13px;margin-bottom:14px;font:inherit;max-width:100%;width:340px;border:1px solid #b4c8c6;border-radius:8px}
+summary{cursor:pointer;font-weight:620;margin:9px 0;color:#234c4c}details{overflow-wrap:anywhere}
+ul{margin:6px 0 16px}li{padding:2px 0}footer{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:720px){main,header>div{padding:18px 12px}.stats{grid-template-columns:1fr 1fr}.images{grid-template-columns:1fr}section{padding:16px 12px}.stats b{font-size:23px}}
+@media print{.scroll{max-height:none;overflow:visible}body{font-size:10px}input,nav{display:none}header{background:white;color:#173829}figure,tr{break-inside:avoid}}
+</style></head><body>
+<header><div><small>PLANT RNA-SEQ &nbsp; / &nbsp; V27 &nbsp; · &nbsp; $scope</small>
+<h1>$project</h1>
+<nav><a href="#samples">样本与质控</a><a href="#relation">样本关系</a><a href="#tests">差异分析</a><a href="#files">全部文件</a></nav>
+</div></header>
+<main>
+<div class="stats"><div>双端样本<b>$ns</b></div><div>实验分组<b>$ng</b></div><div>计数基因<b>$genes</b></div><div>差异比较<b>$nt</b></div></div>
+<section id="samples"><h2>样本与质控</h2>
+<p>参考基因组 <code>$genome</code>　参考版本 $release　建库方向 $strand</p>
+<p>$quality　<a href="01_QC/multiqc_report.html">查看 MultiQC</a>　<a href="12_Statistics/samples.tsv">下载样本统计</a></p>
+<div class="scroll"><table><thead><tr><th>样本</th><th>分组</th><th>原始读对</th><th>保留率</th><th>清洗后 Q30</th><th>比对率</th><th>计数分配率</th></tr></thead><tbody>$sample_rows</tbody></table></div>
+</section>
+<section id="relation"><h2>样本关系</h2><p>基于方差稳定化表达量，保留每个样本。请检查组内一致性和批次分离。</p>
+<div class="images">$figures</div></section>
+<section id="tests"><h2>差异表达</h2>
+<p>DESeq2 设计 <code>$design</code>　$pairing</p>
+<p>每项比较按 padj &lt; $alpha 且 |log₂FC| ≥ $cutoff 筛选。$lfc
+交互项的正值表示第一组变化大于基准组。跨主比较校正见原表的 padj_primary 列。</p>
+<p><span class="hot">红色为正向</span>，<span class="cool">蓝色为负向</span>。条形按各比较差异基因总数使用统一比例。热图仅展示筛选基因的行标准分数。</p>
+<input aria-label="搜索比较" type="search" placeholder="按比较名称或分组搜索" id="search">
+<div class="scroll"><table><thead><tr><th>比较与方向</th><th>有效 padj 和效应量</th><th>正向</th><th>负向</th><th>基因数</th><th>结果</th></tr></thead><tbody id="comparisons">$contrast_rows</tbody></table></div>
+<p><a href="12_Statistics/contrasts.tsv">汇总统计</a>　<a href="12_Statistics/contrast_weights.tsv">比较系数</a>　<a href="12_Statistics/design_matrix.tsv">设计矩阵</a></p></section>
+<section id="files"><h2>全部文件</h2><p>本次注释来源 $sources。点击目录展开文件列表。运行配置、详细日志和中间文件保存在原始项目中。</p>$files</section>
+<footer>生成于 $date　·　运行编号 $run_id<br>计算结果需要结合实验设计、独立重复和其他证据解释。请在分享前检查样本标识、路径和报告内容。</footer>
+</main>
+<script>
+document.getElementById('search').addEventListener('input',function(){
+ const value=this.value.trim().toLowerCase();
+ document.querySelectorAll('#comparisons tr').forEach(function(row){row.hidden=!row.cells[0].textContent.toLowerCase().includes(value)});
+});
+</script>
+</body></html>
