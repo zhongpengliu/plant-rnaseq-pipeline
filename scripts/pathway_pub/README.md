@@ -1,4 +1,4 @@
-# pathway_pub (v27)
+# pathway_pub (v28)
 
 Offline publication-style pathway figures. Reads existing
 `<project>/results/pathways/{eggnog5,eggnog7}/{contrast}/gene_ko.tsv` and

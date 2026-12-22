@@ -32,6 +32,12 @@ def study_files(project, cfg):
     for key in ("genome", "annotation", "protein", "protein_map"):
         if cfg["reference"].get(key):
             info[key] = file_id(resolve(project, cfg["reference"][key]))
+    volcano = cfg.get("volcano")
+    if isinstance(volcano, dict) and volcano.get("gene_names"):
+        mapping = resolve(project, volcano["gene_names"])
+        info["gene_names"] = file_id(mapping)
+        if mapping.is_file():
+            info["gene_names"]["sha256"] = sha256(mapping.read_bytes()).hexdigest()
     sheet = resolve(project, cfg["samples"])
     if sheet.is_file():
         with sheet.open(encoding="utf-8-sig", newline="") as stream:

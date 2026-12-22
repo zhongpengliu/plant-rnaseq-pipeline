@@ -13,6 +13,7 @@
 #       rules/wgcna_hub.smk  09 补充：关键模块与候选基因筛选
 #       rules/pathways.smk   11 KEGG 通路图
 #       rules/gsea_gsva.smk  12 GSEA/GSVA
+#       rules/volcano.smk    13 基因与通路火山图、标注和拼图
 from pathlib import Path
 
 ROOT = Path(workflow.basedir).resolve()
@@ -45,3 +46,4 @@ include: "rules/wgcna_hub.smk"
 include: "rules/enrichment.smk"
 include: "rules/pathways.smk"
 include: "rules/gsea_gsva.smk"
+include: "rules/volcano.smk"

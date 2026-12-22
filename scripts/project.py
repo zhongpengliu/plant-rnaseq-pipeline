@@ -34,7 +34,7 @@ def configuration(full):
     if full:
         return text
     # Keep the YAML values and quoting identical to the fully documented template.
-    lines = ["# v27 项目配置。详细说明见源码 config/config.example.yaml。",
+    lines = ["# v28 项目配置。详细说明见源码 config/config.example.yaml。",
              "# 核心流程先填写 project_id、library_type、reference 的两个文件及资源预算。",
              "# 表内路径从此文件所在目录解析。完整功能注释还需填写物种、数据库和 OrgDB 信息。"]
     for line in text.splitlines():

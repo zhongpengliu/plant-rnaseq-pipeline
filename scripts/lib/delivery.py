@@ -13,6 +13,7 @@ from string import Template
 import tempfile
 from urllib.parse import quote
 
+from . import volcano as vp
 from .annotation_plan import configure
 from .provenance import resolve, input_changes
 
@@ -110,7 +111,9 @@ def catalog(stage, root, cfg, tests, core):
     for name in ("pca","sample_distances","sample_correlations"):
         for ext in ("png","pdf","svg"):
             take(f"de/{name}.{ext}",f"03_Sample_relationship/{name}.{ext}")
-    for name in ("size_factors","gene_filter","design_matrix","contrast_weights"):
+    ids = [r["contrast_id"] for r in tests]
+    opts = vp.settings(cfg, ids)
+    for name in ("size_factors","gene_filter","design_matrix","contrast_weights","gene_names"):
         take(f"de/{name}.tsv",f"12_Statistics/{name}.tsv")
     summaries = []
     for row in tests:
@@ -118,12 +121,14 @@ def catalog(stage, root, cfg, tests, core):
         dest = f"04_DEG/{name}"
         take(f"de/contrasts/{name}.tsv",f"{dest}/tested_genes.tsv")
         for filename in ("all.tsv","up.tsv","down.tsv","summary.tsv","heatmap.zscore.tsv",
-                         "volcano.pdf","volcano.png","volcano.svg","heatmap.pdf","heatmap.png","heatmap.svg"):
+                         *vp.PUBLIC_FILES,"heatmap.pdf","heatmap.png","heatmap.svg"):
             take(f"de/deg/{name}/{filename}",f"{dest}/{filename}")
         summary, = records(stage/dest/"summary.tsv")
         if summary["contrast_id"] != name:
             raise ValueError(f"差异统计名称不符 {name}")
         summaries.append({**row, **summary})
+    for rel in vp.panel_files(opts, ids):
+        take("de/volcano_panels/"+rel, "04_DEG/_panels/"+rel)
     write_table(stage/"12_Statistics/contrasts.tsv",summaries)
     if core:
         return summaries, []
@@ -149,6 +154,16 @@ def catalog(stage, root, cfg, tests, core):
     if gs.get("enabled"):
         for rel in ("gsea/summary.tsv","gsva/limma_summary.tsv","gsva/sample_annotation.tsv","parameters.yaml"):
             take("gsea_gsva/"+rel, "08_GSEA_GSVA/"+rel)
+
+        def export(folder, rel):
+            take(folder+"/"+rel, "08_GSEA_GSVA/"+folder.removeprefix("gsea_gsva/")+"/"+rel)
+
+        for method, source, collection in vp.pathway_families(gs):
+            for cid in gs["comparisons"]:
+                for name in vp.PUBLIC_FILES:
+                    export(vp.pathway_dir(method, source, collection), cid+"/"+name)
+            for rel in vp.panel_files(opts, gs["comparisons"]):
+                export(vp.pathway_dir(method, source, collection, panels=True), rel)
         for source in gs["annotation_sources"]:
             for collection in gs["collections"]:
                 key = f"{source}_{collection}"
@@ -171,6 +186,35 @@ def catalog(stage, root, cfg, tests, core):
     return summaries, active
 
 
+def volcano_options(stage, summaries, cfg):
+    """Only look inside the newly staged selection. One image loads at a time."""
+    ids = [row["contrast_id"] for row in summaries]
+    opts = vp.settings(cfg, ids)
+    options = []
+
+    def section(label, dest, panels, comparisons):
+        options.append(f'<optgroup label="{escape(label)}">')
+        for cid in comparisons:
+            path = f"{dest}/{cid}/volcano"
+            options.append(f'<option value="{quote(path)}">{escape(label+" · "+cid)}</option>')
+        for rel in vp.panel_files(opts, comparisons):
+            if rel.endswith(".png"):
+                group, name = rel[:-4].split("/")
+                title = f"{label} · 拼图 {group} · 第 {int(name[5:])} 页"
+                options.append(f'<option data-panel="1" value="{quote(panels+"/"+rel[:-4])}">{escape(title)}</option>')
+        options.append("</optgroup>")
+
+    section("DESeq2", "04_DEG", "04_DEG/_panels", ids)
+    if (stage/"08_GSEA_GSVA").is_dir():
+        gs = cfg["gsea_gsva"]
+        for method, source, collection in vp.pathway_families(gs):
+            base = f"08_GSEA_GSVA/{method}/"
+            suffix = f"/{source}/{collection}"
+            section(f"{method.upper()} · {source} · {collection}", base+"volcano"+suffix,
+                    base+"volcano_panels"+suffix, gs["comparisons"])
+    return "".join(options)
+
+
 def render(stage, cfg, data, summaries, manifest, active, qc, run_id):
     directory = []
     glossary = []
@@ -182,10 +226,11 @@ def render(stage, cfg, data, summaries, manifest, active, qc, run_id):
         items = [link(p.relative_to(stage),p.relative_to(folder)) for p in sorted(folder.rglob("*")) if p.is_file()]
         directory.append(f"<details><summary>{part[:2]}　{caption}　({len(items)})</summary><ul>" +
                          "".join(f"<li>{item}</li>" for item in items) + "</ul></details>")
-    (stage/"README.txt").write_text("植物 RNA-seq v27\n请用浏览器打开 report.html，移动时保留整个目录。\n\n" +
+    (stage/"README.txt").write_text("植物 RNA-seq v28\n请用浏览器打开 report.html，移动时保留整个目录。\n\n" +
         "\n".join(glossary) + "\n\n" +
         "tested_genes.tsv 保留预过滤后的基因，包括校正 P 值缺失的行。all.tsv 仅含本比较的差异基因。\n"
         "up 和 down 依据比较方向与所选 log2FC 列划分。交互效应为两个变化量之差。\n"
+        "火山图按单项比较标注显著结果。volcano.labels.tsv 保留 ID 和全名，拼图的 index.tsv 记录页码、位置及坐标范围。\n"
         "热图使用 log2(DESeq2 标准化计数 + 1) 后按基因进行 z 标准化，不对重复取平均。\n"
         "— 表示无可用数据。质量核验见项目 results/quality。样本标识和 MultiQC 可能包含私有信息。\n"
         "此目录由流程管理，请将个人笔记及修改后的图表另存。\n")
@@ -201,7 +246,7 @@ def render(stage, cfg, data, summaries, manifest, active, qc, run_id):
         name = row["contrast_id"]
         up, down = int(row["up"]), int(row["down"])
         files = "".join(link(f"04_DEG/{name}/{f}",text) for f,text in (
-             ("volcano.png","火山图"),("heatmap.png","热图"),("all.tsv","差异表"),
+             ("volcano.png","火山图"),("volcano.labels.tsv","标注"),("heatmap.png","热图"),("all.tsv","差异表"),
              ("up.tsv","正向"),("down.tsv","负向"),("tested_genes.tsv","全部")))
         desc = row.get("definition") or row["numerator"]+" / "+row["denominator"]
         bar = (f'<div class="bar"><i class="up" style="width:{up/peak*100:.3f}%"></i>'
@@ -223,6 +268,7 @@ def render(stage, cfg, data, summaries, manifest, active, qc, run_id):
                   sources="、".join(active) or "未运行", date=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
                   run_id=run_id)
     html = template.substitute(**{k:escape(str(v)) for k,v in values.items()},
+                                volcano_options=volcano_options(stage, summaries, cfg),
                                 sample_rows=sample_rows, figures="".join(figures),
                                 files="".join(directory), contrast_rows="".join(comparison_rows))
     (stage/"report.html").write_text(html,encoding="utf-8")
@@ -247,7 +293,7 @@ def validate_replaceable(out):
     if marker.is_symlink() or not marker.is_file():
         raise ValueError(f"请先移走自行创建的 {out} 目录。")
     old = json.loads(marker.read_text())
-    if old.get("generator") != "plant-rnaseq-v27":
+    if old.get("generator") != "plant-rnaseq-v28":
         raise ValueError(f"无法确认 {out} 的来源。")
     files = old["files"]
     for name, digest_now in inventory(out).items():
@@ -283,8 +329,8 @@ def _publish(cfg_path, cfg, run_dir):
             raise ValueError("没有可汇总的执行记录。请先完成核心或完整流程。")
         run_dir = paths[0].parent
     record = json.loads((run_dir/MANIFEST).read_text())
-    if record["mode"] not in ("core","all") or record["status"] != "success" or record["version"]!="27":
-        raise ValueError("最近一次执行须为成功的 v27 核心或完整流程。请先续跑以确认所有产物来自当前配置。")
+    if record["mode"] not in ("core","all") or record["status"] != "success" or record["version"]!="28":
+        raise ValueError("最近一次执行须为成功的 v28 核心或完整流程。请先续跑以确认所有产物来自当前配置。")
     core = record["mode"]=="core"
     hashes = record["sha256"]
     paths = {"samples":resolve(project,cfg["samples"]), "contrasts":resolve(project,cfg["contrasts"]),
@@ -296,7 +342,7 @@ def _publish(cfg_path, cfg, run_dir):
             raise ValueError(f"{key} 与上次运行不一致，请先重新运行分析。")
     changed = input_changes(project, cfg, record)
     if changed:
-        raise ValueError("参考或读段文件与运行记录不符，请核实后续跑。变化的输入 " + ", ".join(changed[:8]))
+        raise ValueError("参考、名称表或读段文件与运行记录不符，请核实后续跑。变化的输入 " + ", ".join(changed[:8]))
     for key, column in (("samples","sample_id"), ("contrasts","contrast_id")):
         labels = [r[column] for r in records(paths[key])]
         if not labels or len(labels)!=len(set(labels)) or not all(SAFE.fullmatch(s) for s in labels):
@@ -321,7 +367,7 @@ def _publish(cfg_path, cfg, run_dir):
                 if (summary.parent/"quality.tsv").is_file() and not (summary.parent/"quality.tsv").is_symlink():
                     shutil.copyfile(summary.parent/"quality.tsv",stage/"01_QC/quality.tsv")
         render(stage,cfg,data,summaries,record,active,qc,run_dir.name)
-        info = dict(generator="plant-rnaseq-v27", run_id=run_dir.name, scope=record["mode"],
+        info = dict(generator="plant-rnaseq-v28", run_id=run_dir.name, scope=record["mode"],
                     sha256=hashes, files=inventory(stage),
                     directories=sorted(str(d.relative_to(stage)) for d in stage.rglob("*") if d.is_dir()))
         (stage/MANIFEST).write_text(json.dumps(info,ensure_ascii=False,indent=2)+"\n")

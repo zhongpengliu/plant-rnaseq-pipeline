@@ -52,19 +52,21 @@ if [[ $group == all || $group == inputs ]]; then
     run_test launcher check_modules test_samples test_intersections test_cytoscape test_genesets
     run_test metadata check_modules metadata_smoke reference_metadata_smoke metadata_workflow_smoke
     run_test orchestration check_modules orchestration_smoke enrichment_orchestration pathway_orchestration
-    run_py v27_design
-    run_py v27_reference_ids
+    run_py v28_design
+    run_py v28_reference_ids
     run_py quality_checks
     run_test portable check_modules test_portable
+    run_test volcano_contracts check_modules test_volcano
 fi
 if [[ $group == all || $group == core ]]; then
     run_py bam_index_verify
     run_py qc_cli_verify --workdir "$logdir/qc"
-    run_test upstream bash validation/v27_upstream.sh
-    run_py v27_core
-    run_py v27_multifactor
+    run_test upstream bash validation/v28_upstream.sh
+    run_py v28_core
+    run_py v28_multifactor --test-report
 fi
 if [[ $group == all || $group == statistics ]]; then
+    run_r volcano_verify
     run_r interaction_verify
     run_r expression_bookstyle
     run_r quant_de_fc_regression
@@ -87,10 +89,10 @@ if [[ $group == all || $group == network ]]; then
     run_py wgcna_orchestration
 fi
 if [[ $group == all || $group == pathways ]]; then
-    run_r gsea_gsva_v27
-    run_py gsea_gsva_orchestration_v27
+    run_r gsea_gsva_v28
+    run_py gsea_gsva_orchestration_v28
     run_r pathway_verify
     run_r pathway_plot_verify
-    run_test pathway_pub .venv_pathway_pub/bin/python -B validation/pathway_pub_v27.py
+    run_test pathway_pub .venv_pathway_pub/bin/python -B validation/pathway_pub_v28.py
 fi
 echo "PASS $group ($(wc -l < "$logdir/status.txt") suites)"

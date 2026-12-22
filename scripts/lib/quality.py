@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from .sample_reads import validate_sample_reads
+from . import volcano as vp
 
 
 DEFAULTS = {
@@ -110,6 +111,86 @@ def fastq_pairs(first, second, limit, expected):
     return f"{count} pairs ({'complete' if complete else 'prefix only'})"
 
 
+def check_volcano_family(root, config, ids, opts, method="gene", src="", coll=""):
+    """Audit significant labels independently against the actual statistical tables."""
+    gene = method == "gene"
+    if gene:
+        de = config.get("differential_expression", {})
+        alpha = number(de.get("alpha", .05), 0, 1)
+        cutoff = number(de.get("min_abs_log2fc", 1), 0)
+        effect = "log2FoldChange" + ("_shrunk" if de.get("lfc_source") == "shrunk" else "")
+        key, qcol = "gene_id", "padj"
+        single, panels = root/"de/deg", root/"de/volcano_panels"
+        mapping = {}
+        for entry in table(root/"de/gene_names.tsv", "gene_id", "gene_name"):
+            gid = entry["gene_id"]
+            require(gid and entry["gene_name"] and gid not in mapping, f"invalid gene name for {gid}")
+            mapping[gid] = entry["gene_name"]
+    else:
+        alpha = number(config["gsea_gsva"].get("alpha", .05), 0, 1)
+        cutoff, key = 0, "pathway"
+        effect, qcol = ("NES", "padj") if method == "gsea" else ("logFC", "adj.P.Val")
+        single = root/vp.pathway_dir(method, src, coll)
+        panels = root/vp.pathway_dir(method, src, coll, panels=True)
+
+    def present(path):
+        require(path.is_file() and path.stat().st_size > 0, f"missing or empty {path}")
+
+    total = 0
+    for cid in ids:
+        folder = single/cid
+        for product in vp.PUBLIC_FILES:
+            present(folder/product)
+        path = root/(f"de/contrasts/{cid}.tsv" if gene else vp.pathway_table(method,src,coll,cid))
+        hits = {"down":[], "up":[]}
+        count = missing = 0
+        for row in table(path, key, qcol, effect):
+            if any(row[c] in ("", "NA", "NaN", "-Inf", "Inf") for c in (qcol, effect)):
+                missing += 1
+                continue
+            q, x = number(row[qcol],0,1), number(row[effect])
+            count += 1
+            if q < alpha and abs(x) >= cutoff and x != 0:
+                ident = row[key]
+                label = mapping[ident] if gene else row["term_name"]
+                if not gene and label.strip().upper() in ("", "-", ".", "NA", "N/A", "NULL", "NAN"):
+                    label = ident
+                hits["up" if x>0 else "down"].append((q,-abs(x),ident,label))
+        s, = table(folder/"volcano.summary.tsv", "contrast_id", "method", "labels")
+        require((s["contrast_id"],s["method"],s["annotation_source"],s["collection"]) == (cid,method,src,coll)
+                and s["effect_column"] == effect and s["adjusted_column"] == qcol
+                and math.isclose(number(s["alpha"]),alpha,rel_tol=1e-12)
+                and (not gene or math.isclose(number(s["min_abs_log2fc"]),cutoff,rel_tol=1e-12)),
+                f"{cid} wrong volcano method, source or cutoffs")
+        expected = count, missing, len(hits["down"]), len(hits["up"])
+        require(tuple(int(s[k]) for k in ("tested","excluded","negative","positive")) == expected,
+                f"{cid} volcano point counts disagree with {path}")
+        expected_tags = [(direction,rank,*hit) for direction in ("down","up")
+                         for rank,hit in enumerate(sorted(hits[direction])[:opts["labels_per_direction"]],1)]
+        tags = list(table(folder/"volcano.labels.tsv","id","name","rank","direction","effect","adjusted_p"))
+        require(len(tags)==int(s["labels"])==len(expected_tags),f"{cid} incorrect label count")
+        for tag,(direction,rank,q,minus_size,ident,label) in zip(tags,expected_tags):
+            value = number(tag["effect"])
+            require((tag["direction"],int(tag["rank"]),tag["id"],tag["name"]) == (direction,rank,ident,label)
+                    and (value > 0) == (direction=="up")
+                    and math.isclose(abs(value),-minus_size,rel_tol=1e-12)
+                    and math.isclose(number(tag["adjusted_p"]),q,rel_tol=1e-12),
+                    f"{cid} label mismatch for {ident}")
+        total += len(tags)
+    for rel in vp.panel_files(opts, ids):
+        present(panels/rel)
+    groups = vp.panel_groups(opts, ids)
+    for name, members in groups.items():
+        index = list(table(panels/name/"index.tsv", "contrast_id","page","row","column","x_limit","y_limit"))
+        require([r["contrast_id"] for r in index] == members, f"wrong panel order for {name}")
+        require(len({(r["x_limit"],r["y_limit"]) for r in index})==1, f"unmatched panel axes for {name}")
+        cols, rows = opts["panel_columns"], opts["panel_rows"]
+        for i,r in enumerate(index):
+            require(tuple(int(r[k]) for k in ("page","row","column")) ==
+                    (i//(cols*rows)+1, i//cols%rows+1, i%cols+1), f"wrong panel position for {name}")
+    return f"{len(ids)} comparisons, {total} labels, {len(groups)} panel groups"
+
+
 class QualityChecks:
     def __init__(self, results, config, samples, contrasts):
         self.results, self.config = results, config
@@ -166,6 +247,15 @@ class QualityChecks:
         for name in self.contrasts:
             self.check("DEG", name, self.deg, name, normalized)
         self.check("DE contrasts", "", self.combined, normalized)
+        opts = self.check("volcano config", "", vp.settings, self.config, list(self.contrasts))
+        if opts:
+            self.check("volcano", "DESeq2", check_volcano_family, self.results, self.config,
+                       list(self.contrasts), opts)
+            gs = self.config.get("gsea_gsva", {})
+            if not core_only and gs.get("enabled"):
+                for method, src, coll in vp.pathway_families(gs):
+                    self.check("volcano", f"{method}/{src}/{coll}", check_volcano_family, self.results,
+                               self.config, gs["comparisons"], opts, method, src, coll)
         self.check("PCA", "", self.pca)
         coding = self.check("protein IDs", "", self.protein_ids, genes)
         if core_only:

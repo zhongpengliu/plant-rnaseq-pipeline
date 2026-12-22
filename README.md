@@ -1,15 +1,15 @@
-# Plant RNA-seq workflow v27
+# Plant RNA-seq workflow v28
 
 English overview. The complete Chinese manual is in [README.zh-CN.md](README.zh-CN.md).
 
 ## One project, one source tree
 
-Each project has its own `pipeline/`, `config.yaml`, `samples.tsv`, `contrasts.tsv`, `results/` and `final_results/`. For a new plant, initialize a fresh project, point the configuration to its reference and set the applicable taxonomy and database fields. Supply the new study's reads and design tables. The same v27 release works without earlier code, indexes, environments or results.
+Each project has its own `pipeline/`, `config.yaml`, `samples.tsv`, `contrasts.tsv`, `results/` and `final_results/`. For a new plant, initialize a fresh project, point the configuration to its reference and set the applicable taxonomy and database fields. Supply the new study's reads and design tables. The same v28 release works without earlier code, indexes, environments or results.
 
 For an existing data directory, start from that directory on Linux x86_64 with Bash, Python 3, Git and [Pixi](https://pixi.sh/).
 
 ```bash
-git clone --depth 1 --branch v27 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
+git clone --depth 1 --branch v28 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
 bash pipeline/new_project.sh --existing . --dry-run
 bash pipeline/new_project.sh --existing .
 ```
@@ -31,6 +31,14 @@ bash pipeline/run.sh --config config.yaml --report-only
 Read the [configuration guide](config/README.md) before choosing resources, strand orientation or model. `--core-only` covers paired reads through DESeq2. Omit it from both analysis and QC to include enabled branches. Set `annotation_mode` to `none` (default), `eggnog5`, `eggnog7` or `both`. Annotation-based analyses need the selected databases, taxonomy and OrgDB metadata.
 
 Open `final_results/report.html` after a successful core or full run. Keep the whole directory together. It includes sample statistics, matrices, PCA and correlations, per-contrast tables, volcano plots, heatmaps, model weights and selected outputs from active modules. `tested_genes.tsv` contains all retained genes including rows without an adjusted p-value. `all.tsv` lists the DEGs, split by direction in `up.tsv` and `down.tsv`. The original working files and provenance stay in `results/`. Refresh the report after QC using `--report-only`. User additions or edits inside the export prevent automatic replacement. Keep notes outside the export.
+
+## Volcano plots and multi-contrast panels
+
+Open the volcano section of `final_results/report.html`. DESeq2 volcanoes are part of the core run. For pathway volcanoes, set the annotation source, fill `gsea_gsva.comparisons` with contrast IDs, enable `gsea_gsva.enabled` and run the full workflow. GSEA uses NES and fgsea `padj`. GSVA uses the limma score difference and `adj.P.Val`. The gene fold-change cutoff applies only to DESeq2.
+
+By default each direction shows up to four significant labels, ranked by adjusted P, absolute effect and ID. `volcano.gene_names` optionally points to a `gene_id` / `gene_name` TSV. Other gene labels come from the reference, with the original ID as a fallback. Pathway labels use `term_name`. The full names and values are in `volcano.labels.tsv`.
+
+With two or more comparisons, `volcano.groups: {}` uses the configured order and a 2 × 3 grid. Set named groups or disable panels with `volcano.panels: false`. Each group has shared axes, a multipage PDF, SVG and PNG pages and `index.tsv`. See the [configuration](config/README.md#volcano-plots) and [volcano guide in Chinese](docs/volcano.md).
 
 ## Local and multi-node execution
 
@@ -82,7 +90,7 @@ Default DE thresholds used by downstream filters are `padj < 0.05` and `|log2FC|
 
 [Vector roadmap](docs/assets/plant_rnaseq_workflow_en.svg) · [High-resolution PNG](docs/assets/plant_rnaseq_workflow_en.png)
 
-![v27 workflow from paired reads and a reference through QC, expression and optional modules](docs/assets/plant_rnaseq_workflow_en.png)
+![v28 workflow from paired reads and a reference through QC, expression and optional modules](docs/assets/plant_rnaseq_workflow_en.png)
 
 Gene counts feed differential analysis and WGCNA independently. Functional annotation starts with the reference proteins. Enrichment, pathway mapping and hub annotation require the relevant gene mappings. The diagram groups modules by purpose. Snakemake schedules work according to the actual file dependencies.
 

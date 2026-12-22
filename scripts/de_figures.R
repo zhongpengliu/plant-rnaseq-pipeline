@@ -17,25 +17,6 @@ main <- function() {
   z <- data$z
   dest <- opt$outdir
   dir.create(dest, recursive=TRUE, showWarnings=FALSE)
-  if (length(data$q)) {
-    df <- data.frame(effect=data$effect, score=-log10(pmax(data$q, 1e-300)), group=data$group)
-    df <- df[order(df$group!="not_DEG"),]
-    xlim <- 1.05*max(abs(df$effect), stat$min_abs_log2fc, 1)
-    labels <- c(not_DEG="Other", down=paste("Down",stat$down), up=paste("Up",stat$up))
-    volcano <- ggplot(df, aes(effect, score)) +
-      geom_hline(yintercept=-log10(stat$alpha), colour="#64748b", linewidth=.3, linetype="dashed") +
-      geom_vline(xintercept=unique(c(-1,1)*stat$min_abs_log2fc), colour="#64748b",
-                 linewidth=.3, linetype="dashed") +
-      geom_point(aes(colour=group), size=1, alpha=.7) +
-      scale_colour_manual(values=c(not_DEG="#ABB8CA", down="#20669E", up="#C13D35"),
-                          breaks=names(labels), limits=names(labels), labels=labels, drop=FALSE, name=NULL) +
-      coord_cartesian(xlim=c(-xlim,xlim)) +
-      labs(title=opt$id, subtitle=stat$definition, y=expression(-log[10]("adjusted P")),
-           x=if (identical(stat$lfc_source, "shrunk")) "Shrunken log2 fold change" else "log2 fold change") +
-      paper_theme(style)
-  } else volcano <- paper_message("No finite adjusted P values and effect sizes.", style, opt$id)
-  save_paper_plot(file.path(dest,"volcano.pdf"), volcano, style, width_mm=165, height_mm=126)
-
   if (nrow(z)) {
     annot <- paper_sample_annotations(meta,style)
     clr <- grDevices::colorRampPalette(c("#235C95","#F8F9FA","#B63033"))(100)

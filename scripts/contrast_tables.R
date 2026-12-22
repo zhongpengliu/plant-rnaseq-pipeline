@@ -74,7 +74,7 @@ main <- function() {
     z <- sweep(sweep(z,1L,rowMeans(z),"-"),1L,sd,"/")
   }
   write_tsv(data.frame(gene_id=genes,z,check.names=FALSE),file.path(dest,"heatmap.zscore.tsv"))
-  saveRDS(list(stat=stat, meta=meta, z=z, q=q[valid], effect=lfc[valid], group=label[valid]),
+  saveRDS(list(stat=stat, meta=meta, z=z, id=d$gene_id[valid], q=q[valid], effect=lfc[valid], group=label[valid]),
           file.path(dest,"plot_data.rds"))
 }
 if (sys.nframe()==0L) main()

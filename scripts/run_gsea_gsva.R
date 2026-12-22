@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# v27 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
+# v28 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
 script_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 if (!file.exists(script_file)) script_file <- gsub("~+~", " ", script_file, fixed = TRUE)
 lib <- file.path(dirname(normalizePath(script_file)), "lib")
@@ -267,7 +267,7 @@ details <- vapply(seq_len(nrow(x$comparisons)), function(i) {
   sprintf("- %s (%s) — %s (n=%d) / %s (n=%d)", row$contrast_id, row$factor, row$numerator,
           sum(values == row$numerator), row$denominator, sum(values == row$denominator))
 }, "")
-writeLines(c("# GSEA 与 GSVA（v27）", "",
+writeLines(c("# GSEA 与 GSVA（v28）", "",
   if (smoke) "本次为小规模验证。" else "本次按配置运行。请以两个 summary 表列出的结果为准，忽略旧配置留下的文件。",
   sprintf("纳入 %d 个样本，设计为 %s。以下列出分子组和分母组，n 为样本数。", ncol(x$expr), params$design),
   details, "",
@@ -281,4 +281,6 @@ writeLines(c("# GSEA 与 GSVA（v27）", "",
   transform_note, "limma 沿用差异模型的设计和比较方向，logFC 为 GSVA 得分的调整后差值。",
   "汇总见 gsva/limma_summary.tsv。热图按通路 ID 对齐各比较，取任一比较显著的前 60 条可变通路。",
   "若无可展示显著通路则选标准差最大的 40 条，按行标准化。没有合格基因集时保留空表和说明图。",
+  "通过 run.sh 运行时，火山图分别保存在 gsea/volcano/ 与 gsva/volcano/。按来源、集合和比较分开，标注清单为 volcano.labels.tsv。",
+  "GSEA 横轴为 NES，GSVA 横轴为 limma 评分差。纵轴为 -log10(校正 P)。启用多组拼图后，符合条件的组写入各自的 volcano_panels/。",
   "参数和软件版本见 parameters.yaml 及 software_versions.tsv。"), file.path(outdir, "README.md"))

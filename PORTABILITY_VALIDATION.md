@@ -1,4 +1,4 @@
-# v27 deployment and validation
+# v28 deployment and validation
 
 ## Install on Linux x86_64
 
@@ -11,7 +11,7 @@ bash check_envs.sh
 
 The installer provisions `workflow`, `tools`, `r`, `eggnog5` and `eggnog7`. To refresh one environment, add e.g. `--only r` to the install command. `check_envs.sh` checks all five environments, required programs and R package loading, even if only a subset was installed. A successful check does not verify project data.
 
-- The locked R environment supplies WGCNA 1.74 and GSVA 2.4.9 together with fgsea, limma and the other Bioconductor dependencies. GSEA and GSVA use this same environment.
+- The locked R environment supplies WGCNA 1.74 and GSVA 2.4.9 together with fgsea, limma and the other Bioconductor dependencies. GSEA and GSVA use this same environment. The bundled R tools render labelled volcanoes. Ghostscript from the lockfile combines vector sheets with different page sizes. `check_envs.sh` verifies its availability.
 - When the Bioconda post-link step leaves `GO.db` or `org.Hs.eg.db` absent, [the data installer](scripts/install_annotation_data.sh) can extract the corresponding 3.22.0 package from a pinned BioContainers layer hosted on Quay. It verifies the SHA256 digest of downloaded and cached layers, checks the package metadata and requires the SQLite file. No container runtime is needed. Set `RNASEQ_BIOCONTAINERS_CACHE` to share verified archives. An incomplete existing package directory requires inspection before reinstalling.
 - The installer verifies the source archive of eggNOG-mapper `v3.0.0-beta6` against its pinned SHA256. Obtain the matching eggNOG databases separately for full annotation.
 - Initial setup can require access to conda-forge, Bioconda, Bioconductor data mirrors, Quay and GitHub. Optional Python plotting installers can also use PyPI. Keep TLS and package checks enabled.
@@ -49,7 +49,7 @@ From the workflow root, the first command exercises positive and negative qualit
 
 ```bash
 .pixi/envs/workflow/bin/python validation/quality_checks.py
-.pixi/envs/workflow/bin/python validation/v27_core.py
+.pixi/envs/workflow/bin/python validation/v28_core.py
 ```
 
 See [validation](validation/README.md) for additional checks. Some tests exercise scheduling with simulated executables. A dry run, synthetic inputs or simulated software cannot establish accuracy for a new species, database release or study. This repository includes no private reads, genomes, eggNOG databases, precomputed scientific results or wet-lab validation.

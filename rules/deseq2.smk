@@ -94,7 +94,7 @@ rule plot_deseq2:
 
 # A contrast has separate numeric and figure targets, each with one owner.
 DE_TABLES = ["summary.tsv", "all.tsv", "up.tsv", "down.tsv", "heatmap.zscore.tsv"]
-DE_FIGURES = [f"{plot}.{ext}" for plot in ("volcano", "heatmap") for ext in ("pdf", "svg", "png")]
+DE_FIGURES = [f"heatmap.{ext}" for ext in ("pdf", "svg", "png")]
 DE_PRODUCTS = [f"results/de/deg/{row['contrast_id']}/{name}" for row in CONTRAST_ROWS
                for name in DE_TABLES + DE_FIGURES]
 

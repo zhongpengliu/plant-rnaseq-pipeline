@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run with .venv_pathway_pub/bin/python validation/pathway_pub_v27.py."""
+"""Run with .venv_pathway_pub/bin/python validation/pathway_pub_v28.py."""
 
 import csv
 from pathlib import Path

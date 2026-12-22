@@ -1,4 +1,4 @@
-# v27 GSEA/GSVA 使用同一批样本、比较和设计；这些函数可用模拟矩阵独立验证。
+# v28 GSEA/GSVA 使用同一批样本、比较和设计；这些函数可用模拟矩阵独立验证。
 gsva_inputs <- function(counts, samples, comparisons, de_cfg, selected) {
   if (!nrow(counts) || !identical(names(counts)[1L], "gene_id") ||
       anyDuplicated(names(counts)) || anyDuplicated(counts$gene_id) ||

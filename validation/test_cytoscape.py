@@ -75,7 +75,7 @@ class CytoscapeLauncherChecks(test_samples.InputChecks):
             cwd=self.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("v27", result.stdout)
+        self.assertIn("v28", result.stdout)
         self.assertIn("--wgcna-figures-only", result.stdout)
         self.assertIn("--wgcna-export-only", result.stdout)
         self.assertIn("--wgcna-hub-only", result.stdout)

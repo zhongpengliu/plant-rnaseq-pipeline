@@ -1,6 +1,6 @@
 """Exercise run.sh --core-only with real tools and seeded synthetic paired reads.
 
-Run .pixi/envs/workflow/bin/python validation/v27_core.py.
+Run .pixi/envs/workflow/bin/python validation/v28_core.py.
 Use --project <new directory> to retain the project for manual inspection.
 """
 import argparse
@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 import yaml
+from volcano_checks import check_single
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = {f"{group}_{rep}": group for group in ("control", "treated") for rep in range(1, 4)}
@@ -51,7 +52,7 @@ def setup(project, *, samples=SAMPLES, genes=GENES, seed=25):
         gff.write("##gff-version 3\n")
         for i, (gene, seq) in enumerate(zip(genes, sequences)):
             fasta.write(seq + "N"*80 + "\n")
-            attrs = [("gene", f"ID=gene:{gene};gene_id={gene}"),
+            attrs = [("gene", f"ID=gene:{gene};gene_id={gene};Name=SimA{i:04d}"),
                      ("mRNA", f"ID=t{i};Parent=gene:{gene};gene_id={gene}"),
                      ("exon", f"Parent=t{i}"), ("CDS", f"Parent=t{i}")]
             for feature, attr in attrs:
@@ -100,7 +101,7 @@ def check_export(project, table):
     final = project / "final_results"
     report = (final / "report.html").read_text()
     info = json.loads((final / "manifest.json").read_text())
-    assert info["scope"] == "core" and info["generator"] == "plant-rnaseq-v27"
+    assert info["scope"] == "core" and info["generator"] == "plant-rnaseq-v28"
     assert not (final / "05_Annotation").exists()
     for resource in re.findall(r'(?:href|src)="([^"]+)"', report):
         if resource != "data:," and not resource.startswith("#"):
@@ -122,6 +123,11 @@ def check_export(project, table):
         assert (base / (title + ".png")).read_bytes().startswith(b"\x89PNG")
         assert (base / (title + ".pdf")).read_bytes().startswith(b"%PDF")
         assert "<svg" in (base / (title + ".svg")).read_text()
+    names = {gene: f"SimA{i:04d}" for i, gene in enumerate(GENES)}
+    tags = check_single(base, table, "gene", .05, names=names)
+    assert len(tags) == 8 and all(r["name_source"] == "reference" for r in tags)
+    assert not (final / "04_DEG/_panels").exists()
+    assert not (project / "results/de/volcano_panels").exists()
     heatmap = rows(base / "heatmap.zscore.tsv")
     assert len(heatmap) == 40 and set(heatmap[0]) == set(SAMPLES) | {"gene_id"}
     for row in heatmap:

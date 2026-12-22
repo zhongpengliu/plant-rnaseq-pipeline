@@ -34,7 +34,7 @@ has_cmds() {  # 环境名  命令...
 }
 has_cmds workflow snakemake python
 has_cmds tools fastqc fastp hisat2 hisat2-build hisat2_extract_splice_sites.py samtools featureCounts multiqc gffread perl python
-has_cmds r R Rscript perl
+has_cmds r R Rscript perl gs
 has_cmds eggnog5 emapper.py diamond
 has_cmds eggnog7 emapper.py diamond mmseqs
 

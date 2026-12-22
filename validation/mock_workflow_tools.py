@@ -357,8 +357,27 @@ elif tool == "Rscript":
         if os.environ.get("MOCK_FAIL_PLOT") == "de_figures.R":
             raise SystemExit("MOCK_PLOT_FAILURE_MARKER: simulated contrast plot failure")
         for ext in ("pdf","svg","png"):
-            for n in ("heatmap","volcano"):
-                write(folder / f"{n}.{ext}", "MOCK ONLY\n")
+            write(folder / f"heatmap.{ext}", "MOCK ONLY\n")
+    elif Path(args[0]).name == "volcano.R":
+        plan = json.loads(value("--plan"))
+        folder = Path(plan["out"])
+        if os.environ.get("MOCK_FAIL_PLOT") == "volcano.R":
+            raise SystemExit("MOCK_PLOT_FAILURE_MARKER: simulated volcano plot failure")
+        if plan["kind"] == "single":
+            assert Path(plan["table"]).is_file()
+            assert not plan["names"] or Path(plan["names"]).is_file()
+            for ext in ("pdf", "svg", "png", "summary.tsv", "labels.tsv", "points.rds"):
+                write(folder / f"volcano.{ext}", "MOCK ONLY\n")
+        else:
+            assert plan["kind"] == "panels"
+            assert all(Path(x).is_file() for x in plan["paths"].values())
+            per_page = plan["columns"] * plan["rows"]
+            for group, members in plan["groups"].items():
+                for name in ("panels.pdf","index.tsv"):
+                    write(folder / group / name, "MOCK ONLY\n")
+                for start in range(0, len(members), per_page):
+                    for ext in ("svg", "png"):
+                        write(folder / group / f"page_{start//per_page+1:03}.{ext}", "MOCK ONLY\n")
     elif Path(args[0]).name == "plot_deseq2.R":
         assert Path(value("--statistics")).is_file()
         assert Path(value("--plot-config")).is_file()

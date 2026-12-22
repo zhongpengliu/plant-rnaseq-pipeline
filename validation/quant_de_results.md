@@ -1,4 +1,4 @@
-# v27 定量与差异表达回归
+# v28 定量与差异表达回归
 
 在仓库根目录执行。先安装锁定的 `workflow`、`tools` 和 `r` 环境，确保 PATH 中有 pixi 或已设置 `PIXI_BIN`。每项检查在临时目录生成合成输入。
 
@@ -7,7 +7,7 @@ PATH="$PWD/.pixi/envs/tools/bin:$PATH" bash scripts/pixi_run.sh "${PIXI_BIN:-pix
 bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/expression_bookstyle.R
 bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/quant_de_verify.R
 bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validation/quant_de_regression.R
-.pixi/envs/workflow/bin/python validation/v27_core.py
+.pixi/envs/workflow/bin/python validation/v28_core.py
 ```
 
 ## 从计数到模型
@@ -15,11 +15,11 @@ bash scripts/pixi_run.sh "${PIXI_BIN:-pixi}" "$PWD/pixi.toml" r Rscript validati
 - `quant_de_fc_regression.R` 以真实 featureCounts 和 samtools 核对双端片段计数、exon 合并长度、链方向、MAPQ、主比对和多重比对处理。长染色体用例要求 BAI 报范围错误、CSI 成功。
 - `expression_bookstyle.R` 核对按 BAM 文件名重排、手算 TPM/CPM/FPKM、零文库、edgeR TMM 系数和旧 Perl 缩放。两条 TMM 分支都不作为 DESeq2 输入。
 - `quant_de_verify.R` 验证预过滤边界、带批次的 9 样本模型、非整数计数拒绝和 PCA 输出。测试会主动触发一次 VST 失败，检查说明图和空坐标表。若缺少 R 包，部分检查会打印 `[SKIP]`，需要单独核实。
-- `v27_core.py` 用合成双端 FASTQ 和参考序列运行 `--core-only`，检查定量、方向、主比较校正和重跑行为。该入口不验证 eggNOG 注释。
+- `v28_core.py` 用合成双端 FASTQ 和参考序列运行 `--core-only`，检查定量、方向、主比较校正和重跑行为。该入口不验证 eggNOG 注释。
 
 ## 独立统计对照
 
-`quant_de_regression.R` 独立构建 DESeq2 参考对象，比较计数、size factors、离散度、标准化计数、各比较的统计量和合并表，也检查 PCA 坐标和 PDF。v27 验证包含 4 个模型、77 个方向。
+`quant_de_regression.R` 独立构建 DESeq2 参考对象，比较计数、size factors、离散度、标准化计数、各比较的统计量和合并表，也检查 PCA 坐标和 PDF。v28 验证包含 4 个模型、77 个方向。
 
 | 样本数 | 设计 | 比较数 | 额外检查 |
 | ---: | --- | ---: | --- |

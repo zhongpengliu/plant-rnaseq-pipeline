@@ -1,4 +1,4 @@
-# v27 module interface
+# v28 module interface
 
 Run analyses with `bash run.sh --config /path/to/project/config.yaml`, adding at most one mode from the table. Use `new_project.sh` to create a fresh project and `metadata.sh` to generate sample and comparison tables if needed. See [deployment](PORTABILITY_VALIDATION.md) and [input requirements](config/README.md).
 
@@ -28,7 +28,7 @@ Paths in the last column are relative to the project's `results/` directory.
 | `--venn-only` | Contrast TSVs and enabled `venn.plots` | `venn/` |
 | `--enrichment-only` | Contrast TSVs, OrgDB and KEGG mapping for specified comparisons and sources | `enrichment/` including configured intersections |
 | `--intersection-enrichment-only` | Same mapping inputs and contrast tables named in `enrichment.intersections` | `enrichment/<source>/intersections/` |
-| `--gsea-gsva-only` | Normalized counts, Wald contrast tables, matching design and nonempty comparison list, GO and/or KEGG mappings for the selected collections | `gsea_gsva/` with GSEA, GSVA scores, limma tests and parameter records |
+| `--gsea-gsva-only` | Normalized counts, Wald contrast tables, matching design and nonempty comparison list, GO and/or KEGG mappings for the selected collections | `gsea_gsva/` with GSEA, GSVA scores, limma tests, parameter records, labelled volcanoes and optional panels |
 | `--pathway-only` | DESeq2 model, contrast tables, OrgDB, KEGG mappings and map cache or KEGG access. Automatic selection also needs KEGG ORA results | `pathways/` with Pathview products, tables, heatmaps and plot status |
 | `--pathway-pub-only` | `gene_ko.tsv` and `pathway_genes.tsv` under each source and contrast in `pathways/` | `pathways_pub/` with diagrams and comparison notes |
 | `--wgcna-only` | Raw count matrix, sample and numeric trait tables, enabled WGCNA | `wgcna/` with network, traits, optional stability assessment and configured exports |
@@ -40,7 +40,15 @@ For offline diagrams, `--project-dir` can replace `--config`. Optional `--input-
 
 ## Numeric outputs and figures
 
-The model, sample statistics and each contrast's tables are independent of the plotting device. `de/sample_statistics.rds` contains PCA coordinates, variance percentages, distances, sample metadata and correlations. `de/deg/<contrast>/plot_data.rds` holds the data for that contrast’s volcano plot and heatmap. The numeric rules write the TSV files. Plot rules read these objects and write only figures. If a figure fails, fix the cause and resume with the same command. The RDS files stay in `results/`.
+The model, sample statistics and each contrast's tables are independent of the plotting device. `de/sample_statistics.rds` contains PCA coordinates, variance percentages, distances, sample metadata and correlations. `de/deg/<contrast>/plot_data.rds` holds the data for that contrast’s volcano plot and heatmap. The numeric rules own the tested tables. Volcano renderers write figures, display metadata and a points cache. They read existing test results without refitting. If a figure fails, fix the cause and resume with the same command. The RDS files stay in `results/`.
+
+| Volcano input under `results/` | Single-plot folder | Panel folder |
+|---|---|---|
+| `de/deg/<id>/plot_data.rds` and `de/gene_names.tsv` | `de/deg/<id>/` | `de/volcano_panels/<group>/` |
+| `gsea_gsva/gsea/<source>/<id>/<collection>.tsv` | `gsea_gsva/gsea/volcano/<source>/<collection>/<id>/` | `gsea_gsva/gsea/volcano_panels/<source>/<collection>/<group>/` |
+| `gsea_gsva/gsva/limma/<source>_<collection>_<id>.tsv` | `gsea_gsva/gsva/volcano/<source>/<collection>/<id>/` | `gsea_gsva/gsva/volcano_panels/<source>/<collection>/<group>/` |
+
+Every single plot has `volcano.{pdf,svg,png}`, `volcano.labels.tsv` and `volcano.summary.tsv`. The internal `volcano.points.rds` supplies the panel renderer. Each group outputs `panels.pdf`, `index.tsv` and `page_NNN.{png,svg}`. The report includes the public products in `04_DEG` and `08_GSEA_GSVA`. It selects active groups and pages explicitly.
 
 ## Delivery
 

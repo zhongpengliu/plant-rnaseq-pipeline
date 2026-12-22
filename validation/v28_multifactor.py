@@ -12,7 +12,8 @@ import subprocess
 import tempfile
 
 import yaml
-from v27_core import ROOT, setup, rows
+from v28_core import ROOT, setup, rows
+from volcano_checks import check_panels, check_single
 
 GROUPS = [f"G{i}" for i in range(1, 7)]
 GENES = [f"PlantB{i:05d}" for i in range(1200)]
@@ -30,7 +31,7 @@ def study(project):
     (project / "genome.fa").rename(reference / "plantB.fa")
     with gzip.open(reference / "plantB.gtf.gz", "wt") as out:
         for i, gene in enumerate(GENES):
-            attrs = f'gene_id "{gene}"; transcript_id "tx{i}";'
+            attrs = f'gene_id "{gene}"; transcript_id "tx{i}"; gene_name "SimB{i:04d}";'
             for feature in ("transcript", "exon", "CDS"):
                 phase = "0" if feature == "CDS" else "."
                 out.write(f"chr1\tsim\t{feature}\t{i*560+1}\t{i*560+480}\t.\t+\t{phase}\t{attrs}\n")
@@ -141,11 +142,17 @@ def verify(project, totals):
         assert float(row[INTERACTION]) == float(row["G2_change"]) - float(row["G1_change"])
     results = {}
     final = project / "final_results"
+    names = {gene: f"SimB{i:04d}" for i, gene in enumerate(GENES)}
+    assert len(rows(final/"12_Statistics/gene_names.tsv")) == len(names)
+    index = check_panels(final/"04_DEG/_panels/all", CHANGES + [INTERACTION])
+    assert int(index[-1]["page"]) == 2
     for name in CHANGES + [INTERACTION]:
         folder = final / "04_DEG" / name
         table = rows(folder / "tested_genes.tsv")
         results[name] = {r["gene_id"]: float(r["log2FoldChange"]) for r in table}
         assert len(table) >= 1100
+        tags = check_single(folder, table, "gene", .05, names=names)
+        assert len(tags)==8 and all(r["name_source"]=="reference" for r in tags)
         heatmap = rows(folder / "heatmap.zscore.tsv")
         samples = {s for s in totals if s.startswith(("G1_", "G2_") if name == INTERACTION else name[:3])}
         assert len(heatmap) == 20 and set(heatmap[0]) == samples | {"gene_id"}
@@ -162,9 +169,18 @@ def verify(project, totals):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, help="Keep a new synthetic project instead of using a temporary one")
+    parser.add_argument("--test-report", action="store_true",
+                        help="Also test the full gallery using synthetic mapper assignments in this new fixture")
     args = parser.parse_args()
+
+    def validate(path):
+        exercise(path)
+        if args.test_report:
+            from volcano_report import verify_report
+            verify_report(path)
+
     if args.project:
-        exercise(args.project.resolve())
+        validate(args.project.resolve())
     else:
         with tempfile.TemporaryDirectory(prefix="rnaseq-factorial-") as temporary:
-            exercise(Path(temporary) / "plant B")
+            validate(Path(temporary) / "plant B")

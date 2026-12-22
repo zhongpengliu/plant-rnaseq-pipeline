@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from v27_core import ROOT, CONTRAST, check_quality, check_results, setup
+from v28_core import ROOT, CONTRAST, check_quality, check_results, setup
 
 
 def run(project, name, *args, success=True):

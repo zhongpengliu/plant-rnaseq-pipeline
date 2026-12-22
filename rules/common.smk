@@ -407,7 +407,7 @@ def final_targets(_):
     if MODE == "pathway":
         return PATHWAY_OUTPUTS
     if MODE == "gsea-gsva":
-        return list(rules.gsea_gsva.output)
+        return list(rules.gsea_gsva.output) + PATHWAY_VOLCANO_TARGETS
     wgcna_targets = []
     if config.get("wgcna", {}).get("enabled", False):
         wgcna_targets = (list(rules.wgcna_prepare.output) + list(rules.wgcna_network.output)
@@ -439,12 +439,13 @@ def final_targets(_):
         return VENN_OUTPUTS
     if MODE not in ("all", "core"):
         return annotation
-    gsea_targets = list(rules.gsea_gsva.output) if MODE == "all" and config.get("gsea_gsva", {}).get("enabled", False) else []
+    gsea_targets = ((list(rules.gsea_gsva.output) + PATHWAY_VOLCANO_TARGETS)
+                    if MODE == "all" and config["gsea_gsva"]["enabled"] else [])
     core = (list(rules.prepare_reference.output) + list(rules.multiqc_report.output)
             + list(rules.expression_matrices.output) + list(rules.legacy_expression_scaling.output)
             + list(rules.expression_normalization.output)
             + list(rules.differential_expression.output) + list(rules.sample_statistics.output)
-            + list(rules.plot_deseq2.output) + DE_PRODUCTS
+            + list(rules.plot_deseq2.output) + DE_PRODUCTS + GENE_VOLCANO_TARGETS
             + expand("results/qc/{phase}/{sample}_{mate}.{phase}_fastqc.{ext}",
                      phase=["raw", "clean"], sample=SAMPLES, mate=[1, 2], ext=["html", "zip"])
             + expand("results/qc/fastp/{sample}.fastp.{ext}", sample=SAMPLES, ext=["html", "json"])

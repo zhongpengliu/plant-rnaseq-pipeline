@@ -94,7 +94,7 @@ def timestamps(project):
             for sample in samples}
 
 
-with tempfile.TemporaryDirectory(prefix="rnaseq-v27-") as directory:
+with tempfile.TemporaryDirectory(prefix="rnaseq-v28-") as directory:
     project, fresh = Path(directory) / "project", Path(directory) / "fresh"
     setup(project)
     original = run(project)

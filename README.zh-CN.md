@@ -1,6 +1,8 @@
-# 植物转录组 RNA-seq 流程 v27
+# 植物转录组 RNA-seq 流程 v28
 
 英文总览见 [README.md](README.md)。本页为完整中文说明。
+
+**v28 新增 [火山图、自动标注与多组拼图](docs/volcano.md)**。DESeq2 自动输出基因图。启用 GSEA 和 GSVA 后，分别输出 NES 与评分差火山图。打开 `final_results/report.html` 可切换比较、查看拼图或下载完整名称表。
 
 ## 一个项目一份源码
 
@@ -12,7 +14,7 @@
 
 ```bash
 cd /data/experiment
-git clone --depth 1 --branch v27 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
+git clone --depth 1 --branch v28 https://github.com/zhongpengliu/plant-rnaseq-pipeline.git pipeline
 bash pipeline/new_project.sh --existing . --dry-run
 bash pipeline/new_project.sh --existing .
 ```
@@ -97,24 +99,33 @@ experiment/
     ├── 01_QC/
     ├── 02_Expression/
     ├── 03_Sample_relationship/
-    ├── 04_DEG/<比较名>/      tested_genes、all、up、down、summary、火山图、热图
+    ├── 04_DEG/
+    │   ├── <比较名>/         tested_genes、all、up、down、summary、火山图、标注清单、热图
+    │   └── _panels/<组名>/   多页 PDF、逐页 PNG/SVG 和比较索引
     ├── 05_Annotation/        按选中的数据库分开保存
     ├── 06_Venn_UpSet/
     ├── 07_GO_KEGG/
-    ├── 08_GSEA_GSVA/
+    ├── 08_GSEA_GSVA/         GSEA、GSVA 统计表，各自的 volcano/ 和 volcano_panels/
     ├── 09_Pathways/
     ├── 10_WGCNA/
     ├── 11_Hub_genes/
-    └── 12_Statistics/        比较与样本汇总、过滤、设计矩阵和比较权重
+    └── 12_Statistics/        比较与样本汇总、基因名称、过滤、设计矩阵和比较权重
 ```
 
 `05` 至 `11` 只汇总当前启用且产出文件的模块。`tested_genes.tsv` 包括预过滤后进入模型的基因，部分行的 padj 可能为 NA。`all.tsv` 仅含通过当前阈值的 DEG，`up.tsv` 与 `down.tsv` 按方向拆开。无 DEG 时保留表头和说明图。离线分享请整体复制 `final_results/`，先检查样本名、路径等隐私信息。
 
-核心或完整运行成功时默认生成汇总。`final_results: false` 可关闭自动生成。局部运行后请用相同配置续跑核心或完整流程，以确认结果一致。`--report-only` 检查最近一次成功运行的范围与配置、样本及比较表摘要，还会比对参考和原始读段的路径、大小、修改时间。若上次汇总内有人手动增加或修改文件，程序会停止替换，请先另存。独立质检与来源记录见 [质量核验](docs/quality.md)。
+核心或完整运行成功时默认生成汇总。`final_results: false` 可关闭自动生成。局部运行后请用相同配置续跑核心或完整流程，以确认结果一致。`--report-only` 检查最近一次成功运行的范围与配置、样本及比较表摘要，还会比对参考和原始读段的路径、大小、修改时间及可选基因名称表的文件摘要。若上次汇总内有人手动增加或修改文件，程序会停止替换，请先另存。独立质检与来源记录见 [质量核验](docs/quality.md)。
+
+### 火山图如何设置
+
+基因图使用所选的原始或收缩 log₂FC，GSEA 使用 NES，GSVA 使用 limma 估计的评分差。三者纵轴均为 −log₁₀（校正 P 值）。基因的倍数阈值不参与通路筛选。通路图需要配置注释库、开启 `gsea_gsva.enabled`、填写 `gsea_gsva.comparisons` 并运行完整流程。
+
+- 每侧默认最多标注 4 个显著项。`volcano.labels_per_direction: 0` 关闭标注。基因优先读取可选的 `volcano.gene_names` 表，再读取参考 GFF3/GTF，缺失或冲突时显示 ID。通路使用统计表中的名称。
+- 两项及以上比较默认按 2 列 × 3 行分页。`volcano.groups` 可设置具名分组和顺序。各组在所有页共享坐标，方法、注释来源和集合分开绘制。配置示例、标注规则和具体路径见[火山图指南](docs/volcano.md)。
 
 ### 作图中断后如何续跑
 
-样本统计和每个比较的差异表各自落盘，绘图任务只写图。字体或图形设备出错时，先查看 `logs/deseq2.plot.log` 或 `logs/de.<比较名>.figures.log`，解决问题后重新执行原命令。无需删除模型和数值表，也无需使用 `--force-all`。如果 PCA 坐标表为空，请先查看 `logs/sample_statistics.log`。
+样本统计、各比较的差异表与火山图分开生成。字体或图形设备出错时，先查看 `logs/volcano/`、`logs/deseq2.plot.log` 或 `logs/de.<比较名>.figures.log`，解决问题后重新执行原命令。无需删除模型和数值表，也无需使用 `--force-all`。如果 PCA 坐标表为空，请先查看 `logs/sample_statistics.log`。
 
 ## 范围与边界
 
@@ -147,7 +158,7 @@ experiment/
 
 [中文矢量路线图](docs/assets/plant_rnaseq_workflow_zh.svg) · [高清 PNG](docs/assets/plant_rnaseq_workflow_zh.png)
 
-![v27 从测序数据和参考文件到样本质控、差异分析与可选模块的技术路线](docs/assets/plant_rnaseq_workflow_zh.png)
+![v28 从测序数据和参考文件到样本质控、差异分析与可选模块的技术路线](docs/assets/plant_rnaseq_workflow_zh.png)
 
 基因计数分别供差异分析和 WGCNA 使用。功能注释从参考序列提取的蛋白开始。富集、通路图或 Hub 注释需要相应的基因映射。上图按模块归类，实际执行顺序由 Snakemake 依据数据依赖决定。
 

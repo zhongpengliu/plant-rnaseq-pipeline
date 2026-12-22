@@ -1,4 +1,4 @@
-"""v27 one-source projects, safe discovery, selective annotation and portable delivery."""
+"""v28 one-source projects, safe discovery, selective annotation and portable delivery."""
 import csv
 import gzip
 import json
@@ -42,7 +42,7 @@ class Project(unittest.TestCase):
         subprocess.run(["sha256sum","-c","--quiet","SHA256SUMS.txt"],check=True,cwd=src)
         for name in (".git",".pixi","results","tools/pixi","config.yaml","final_results"):
             self.assertFalse((src/name).exists(),name)
-        self.assertEqual((src/"VERSION").read_text().strip(),"27")
+        self.assertEqual((src/"VERSION").read_text().strip(),"28")
         config = self.p/"config.yaml"
         settings = yaml.safe_load(config.read_text())
         self.assertEqual(settings["annotation_mode"],"none")

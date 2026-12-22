@@ -94,6 +94,13 @@ for (kind in c("independent","paired")) {
     draw <- system2(file.path(R.home("bin"),"Rscript"), c("--vanilla", "scripts/de_figures.R",
       "--config", shQuote(file.path(tmp,"config.yaml")), "--id", "interaction",
       "--data", shQuote(file.path(folder,"plot_data.rds")), "--outdir", shQuote(folder)))
+    write_tsv(data.frame(gene_id=neg$gene_id, gene_name=neg$gene_id, source="gene_id"),file.path(tmp,"names.tsv"))
+    plan <- list(kind="single", method="gene", contrast="interaction", source="", collection="",
+                 count=4, out=folder, table=file.path(folder,"plot_data.rds"), names=file.path(tmp,"names.tsv"))
+    volcano <- system2(file.path(R.home("bin"),"Rscript"), c("--vanilla", "scripts/volcano.R",
+      "--config", shQuote(file.path(tmp,"config.yaml")), "--plan", shQuote(jsonlite::toJSON(plan,auto_unbox=TRUE))))
+    stopifnot(volcano == 0, nrow(read_tsv(file.path(folder,"volcano.labels.tsv")))==0,
+              read_tsv(file.path(folder,"volcano.summary.tsv"))$effect_column == "log2FoldChange_shrunk")
     stopifnot(identical(before,tools::md5sum(paths)))
     stopifnot(draw == 0L, all(file.size(file.path(folder,c("heatmap.pdf","volcano.png"))) > 300),
       read.delim(file.path(folder,"summary.tsv"))$lfc_source == "shrunk")

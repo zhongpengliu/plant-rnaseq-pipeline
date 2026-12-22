@@ -58,6 +58,7 @@ class ProjectChecks(unittest.TestCase):
               "is_DEG_shrunk\tregulation_shrunk\nG1\t0.001\t2\t0.9\tTRUE\tTRUE\tup\tFALSE\tnot_DEG\n"
               "G2\t1\t-1\t-1\tFALSE\tFALSE\tnot_DEG\tFALSE\tnot_DEG\n")
         self.put("de/contrasts/B_vs_A.tsv", de)
+        self.volcano()
         self.put("de/de_results.tsv", "contrast_id\tfactor\tnumerator\tdenominator\tgene_id\n"
                  "B_vs_A\tcondition\tB\tA\tG1\nB_vs_A\tcondition\tB\tA\tG2\n")
         self.put("reference/genes.longest_cds.pep.fa", ">G1\nMA\n>G2\nMG\n")
@@ -69,6 +70,27 @@ class ProjectChecks(unittest.TestCase):
                      "Database\tAnnotated_Genes\tCoding_Genes\n" +
                      "".join(f"{db}\t{n}\t2\n" for db in ("EggNOG", "GO", "KEGG_KO", "KEGG_Pathway", "COG")))
         self.snapshot()
+
+    def volcano(self, shrunk=False):
+        self.put("de/gene_names.tsv","gene_id\tgene_name\tsource\nG1\tFirst\tmapping\nG2\tG2\tgene_id\n")
+        folder = "de/deg/B_vs_A/volcano."
+        for ext in ("pdf","png","svg"):
+            self.put(folder + ext, "fixture")
+        suffix, n = ("_shrunk",0) if shrunk else ("",1)
+        self.put(folder+"summary.tsv",
+                 "contrast_id\tmethod\tlabels\tannotation_source\tcollection\teffect_column\tadjusted_column\t"
+                 "alpha\tmin_abs_log2fc\ttested\texcluded\tnegative\tpositive\n" +
+                 f"B_vs_A\tgene\t{n}\t\t\tlog2FoldChange{suffix}\tpadj\t0.05\t1\t2\t0\t0\t{n}\n")
+        self.put(folder+"labels.tsv","id\tname\tdirection\trank\teffect\tadjusted_p\n" +
+                 ("G1\tFirst\tup\t1\t2\t0.001\n" if n else ""))
+
+    def test_volcano_mismatch(self):
+        tags = self.results/"de/deg/B_vs_A/volcano.labels.tsv"
+        self.put(tags, tags.read_text().replace("First", "Wrong"))
+        self.assertIn("label mismatch for G1", self.invoke(code=1))
+        self.volcano()
+        (self.results/"de/deg/B_vs_A/volcano.png").unlink()
+        self.assertIn("missing or empty",self.invoke(code=1))
 
     def put(self, path, content):
         path = self.results / path
@@ -168,6 +190,7 @@ class ProjectChecks(unittest.TestCase):
     def test_warning_thresholds_and_provenance(self):
         self.config["quality"]["alignment"] = [0.7, 0.95]
         self.config["differential_expression"] = {"lfc_source": "shrunk"}
+        self.volcano(shrunk=True)
         self.put(self.project / "config.yaml", yaml.safe_dump(self.config))
         self.put("provenance/partial/manifest.json", '{"mode":"wgcna","status":"success"}')
         text = self.invoke()

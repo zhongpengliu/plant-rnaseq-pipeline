@@ -740,6 +740,18 @@ pathway_visualization:
   # 缓存存在时可复用；已缓存底图可供后续离线绘图。首次获取需能访问KEGG。
   kegg_cache: .cache/kegg_pathways
 
+# 基因图随差异表达生成。开启下方 GSEA/GSVA 后，分别为每个注释来源及 GO/KEGG 集合画通路图。
+# 单图使用 plotting 的字体、字号及 dpi。拼图 PNG 最高 300 dpi，PDF 和 SVG 使用矢量图形。
+volcano:
+  labels_per_direction: 4  # 每个方向最多标注 0–8 个显著项。0 关闭名称标注。
+  gene_names: null         # 可选 TAB 表 gene_id / gene_name。未覆盖的基因读取参考注释，最后保留 ID。
+  panels: true             # 至少两个可用比较时拼图。关闭后保留全部单图。
+  panel_columns: 2         # 1–3 列
+  panel_rows: 3            # 1–4 行，每页至少两幅图
+  # 默认按 contrasts.tsv 顺序生成 all 组。通路按 gsea_gsva.comparisons 顺序。
+  # 可使用具名分组，例如 {time: [A_48_vs_0, B_48_vs_0]}，组内按指定顺序。
+  groups: {}
+
 # 预排序 GSEA 与 GSVA。默认关闭，不改变差异、WGCNA 或 ORA 富集参数。
 # 已有项目可在同一项目目录另存配置后调用 --gsea-gsva-only，避免把整份项目切到新模板上重跑全流程。
 # 排序指标固定为 DESeq2 Wald stat；基因集大小默认与 ORA 富集一致（10–500）。

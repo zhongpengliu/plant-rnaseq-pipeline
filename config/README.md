@@ -60,7 +60,7 @@ metadata:
 
 Edit the existing fields of the template. The CLI option `--pattern` overrides this setting. Without an explicit group pattern, fill in conditions yourself. Review the draft before transferring confirmed rows to `samples.tsv`. Biological pairing, independence and comparison direction require study information.
 
-## v27 samples and comparisons
+## v28 samples and comparisons
 
 You can edit the two project TSV files directly. Each row in `samples.tsv`
 needs `sample_id`, `read1`, `read2` and `condition`. Combine technical lanes
@@ -85,7 +85,26 @@ direction only. An empty list generates both directions within each
 mode. Generating tables and selecting a family for statistical correction
 are separate steps.
 
-## v27 statistical scope
+## Volcano plots
+
+Use `volcano.labels_per_direction` (0–8, default 4) for the maximum significant labels on each side. Supply a tab-separated `gene_id` and `gene_name` mapping via `volcano.gene_names` to override reference names. Unmatched IDs use the current GFF3/GTF or the original ID. An empty or duplicate key, blank name or entirely incompatible mapping fails validation.
+
+`volcano.panels` defaults to true. `panel_columns` (1–3) and `panel_rows` (1–4) default to 2 and 3. An enabled grid must hold at least two plots. `groups: {}` follows the contrast table for genes and `gsea_gsva.comparisons` for pathways. For named panels, list at least two unique contrast IDs per group. Pathway panels preserve the listed order after filtering to enabled comparisons.
+
+```yaml
+volcano:
+  labels_per_direction: 4
+  gene_names: null
+  panels: true
+  panel_columns: 2
+  panel_rows: 3
+  groups:
+    time: [A_change, B_change]
+```
+
+Use the IDs in your project. For pathway plots enable `gsea_gsva` with an active annotation source, collections and comparisons. See [examples and interpretation](../docs/volcano.md).
+
+## v28 statistical scope
 
 Full and `--core-only` runs check the model before scheduling jobs, including
 during dry-runs. For paired samples with measured RNA integrity numbers

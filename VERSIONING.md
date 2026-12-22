@@ -1,4 +1,4 @@
-# Plant RNA-seq workflow v27
+# Plant RNA-seq workflow v28
 
 The workflow version is recorded in [VERSION](VERSION). This tree contains the launcher, rules, analysis scripts, templates, lockfile and development checks needed for a standalone Linux x86_64 installation. Start from a clean copy of this release. No earlier checkout, installed environment or private project is required.
 
@@ -9,7 +9,14 @@ The workflow version is recorded in [VERSION](VERSION). This tree contains the l
 - `annotation_mode` selects none, either mapper or both. Optional branches are disabled in a fresh project. Each comparison has DEG tables, volcano and heatmap figures. Successful core and full runs export an offline index in `final_results/`. `--report-only` refreshes compatible results after QC.
 - Pre-filtering, cell-specific and difference-of-change contrasts, and an identifiable model for repeated units nested within groups are configurable. Inspect `gene_filter.tsv`, `design_matrix.tsv` and `contrast_weights.tsv`. GSVA uses the same contrast definitions.
 
-## v27 execution changes
+## Volcanoes in v28
+
+- DESeq2, GSEA and GSVA each have an independent rendering step. DESeq2 keeps its configured effect column, GSEA plots NES, and GSVA plots the signed model coefficient for the score.
+- Labels retain IDs, names, direction, rank, effect and adjusted P. Optional study-specific gene names take priority over the reference. The run record tracks the name file's hash.
+- Named panel groups use shared axes, ordered contrasts and compact last pages. Methods, annotation sources and collections stay separate. The offline gallery and quality checks follow the current selection.
+- Rerunning the same analysis after changing a label or layout option reuses the numerical model. A failed volcano job leaves the statistical tables intact.
+
+## Local and Slurm execution
 
 - Sites with automatic memory grants can set `slurm.memory_mode: internal`. This checks Slurm grants and visible cgroup limits without emitting explicit memory requests. The default `explicit` keeps direct memory requests.
 

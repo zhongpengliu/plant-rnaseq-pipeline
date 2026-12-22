@@ -2,7 +2,9 @@
 
 This workflow calls external tools and R / Python packages. Those components keep their own licenses and citation requirements. This public source tree does not embed their binaries, genome indexes, sequencing data, or eggNOG protein databases. Shipping this source is not a change to any upstream license. This project does not assert a new blanket open-source license for those dependencies in this release.
 
-For v27 the Pixi-managed software is described in [pixi.toml](pixi.toml) and resolved in [pixi.lock](pixi.lock). The installer separately verifies the pinned source archive of eggNOG-mapper v3.0.0-beta6. Record the actual software and database versions used in each study.
+Volcano figures use R grid, Cairo and svglite. For multi-page panel PDFs the workflow calls [Ghostscript](https://ghostscript.com/) from the locked R environment to preserve individual sheet sizes.
+
+For v28 the Pixi-managed software is described in [pixi.toml](pixi.toml) and resolved in [pixi.lock](pixi.lock). The installer separately verifies the pinned source archive of eggNOG-mapper v3.0.0-beta6. Record the actual software and database versions used in each study.
 
 If Bioconda data-package installation leaves GO.db or org.Hs.eg.db missing, [scripts/install_annotation_data.sh](scripts/install_annotation_data.sh) uses the corresponding BioContainers package layers for version 3.22.0, build `r45hdfd78af_0`. It verifies each downloaded or cached layer against the SHA256 digest pinned in that script. Sources are [GO.db](https://quay.io/repository/biocontainers/bioconductor-go.db) and [org.Hs.eg.db](https://quay.io/repository/biocontainers/bioconductor-org.hs.eg.db). These dependency packages do not supply the plant-specific OrgDB or the local eggNOG search databases.
 

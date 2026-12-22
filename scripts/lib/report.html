@@ -27,14 +27,20 @@ th{background:#eef5f2;position:sticky;top:0;z-index:1;color:#39565a}td a{margin-
 .up,.down{display:block}.up{background:#be4837}.down{background:#22689a}
 .hot{color:#ac3c2e}.cool{color:#205e90}
 input{padding:9px 13px;margin-bottom:14px;font:inherit;max-width:100%;width:340px;border:1px solid #b4c8c6;border-radius:8px}
+.gallery-controls,.gallery-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.gallery-controls select,.gallery-controls button{font:inherit;color:#124646;background:white;border:1px solid #acc6c3;border-radius:7px;padding:8px 12px;max-width:100%}
+.gallery-controls select{flex:1 1 380px;min-width:0}.gallery-controls button{cursor:pointer}
+.gallery-controls button:disabled{color:#718684;cursor:default}
+#vimage{width:100%;display:block;height:auto;margin:auto}#vimage.single{max-width:870px}
+.gallery-links{font-size:14px;gap:20px}
 summary{cursor:pointer;font-weight:620;margin:9px 0;color:#234c4c}details{overflow-wrap:anywhere}
 ul{margin:6px 0 16px}li{padding:2px 0}footer{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:720px){main,header>div{padding:18px 12px}.stats{grid-template-columns:1fr 1fr}.images{grid-template-columns:1fr}section{padding:16px 12px}.stats b{font-size:23px}}
 @media print{.scroll{max-height:none;overflow:visible}body{font-size:10px}input,nav{display:none}header{background:white;color:#173829}figure,tr{break-inside:avoid}}
 </style></head><body>
-<header><div><small>PLANT RNA-SEQ &nbsp; / &nbsp; V27 &nbsp; · &nbsp; $scope</small>
+<header><div><small>PLANT RNA-SEQ &nbsp; / &nbsp; V28 &nbsp; · &nbsp; $scope</small>
 <h1>$project</h1>
-<nav><a href="#samples">样本与质控</a><a href="#relation">样本关系</a><a href="#tests">差异分析</a><a href="#files">全部文件</a></nav>
+<nav><a href="#samples">样本与质控</a><a href="#relation">样本关系</a><a href="#tests">差异分析</a><a href="#volcano">火山图</a><a href="#files">全部文件</a></nav>
 </div></header>
 <main>
 <div class="stats"><div>双端样本<b>$ns</b></div><div>实验分组<b>$ng</b></div><div>计数基因<b>$genes</b></div><div>差异比较<b>$nt</b></div></div>
@@ -53,6 +59,15 @@ ul{margin:6px 0 16px}li{padding:2px 0}footer{font-size:13px;overflow-wrap:anywhe
 <input aria-label="搜索比较" type="search" placeholder="按比较名称或分组搜索" id="search">
 <div class="scroll"><table><thead><tr><th>比较与方向</th><th>有效 padj 和效应量</th><th>正向</th><th>负向</th><th>基因数</th><th>结果</th></tr></thead><tbody id="comparisons">$contrast_rows</tbody></table></div>
 <p><a href="12_Statistics/contrasts.tsv">汇总统计</a>　<a href="12_Statistics/contrast_weights.tsv">比较系数</a>　<a href="12_Statistics/design_matrix.tsv">设计矩阵</a></p></section>
+<section id="volcano"><h2>火山图与多组比较</h2>
+<p>纵轴为 −log₁₀（校正 P 值）。基因横轴为 log₂FC，GSEA 为标准化富集分数 NES，GSVA 为 limma 估计的评分差。拼图在组内共享坐标范围。</p>
+<div class="gallery-controls"><select id="vselect" aria-label="选择火山图或拼图">$volcano_options</select>
+<button id="vprev" type="button">上一张</button><button id="vnext" type="button">下一张</button></div>
+<div class="gallery-links"><a id="vpdf">PDF</a><a id="vsvg">SVG</a><a id="vpng">PNG</a>
+<a id="vtable">标注清单</a><a id="vsummary">统计摘要</a><a href="12_Statistics/gene_names.tsv">基因名称表</a></div>
+<a id="vfull"><img id="vimage" loading="lazy" alt="所选火山图"></a>
+<p><small>橙红色为显著正向，蓝色为显著负向，灰色为其他。每个方向按校正 P 值和效应量排序标注，清单保留完整名称与 ID。拼图 PDF 包含该组全部页面。</small></p>
+</section>
 <section id="files"><h2>全部文件</h2><p>本次注释来源 $sources。点击目录展开文件列表。运行配置、详细日志和中间文件保存在原始项目中。</p>$files</section>
 <footer>生成于 $date　·　运行编号 $run_id<br>计算结果需要结合实验设计、独立重复和其他证据解释。请在分享前检查样本标识、路径和报告内容。</footer>
 </main>
@@ -61,5 +76,26 @@ document.getElementById('search').addEventListener('input',function(){
  const value=this.value.trim().toLowerCase();
  document.querySelectorAll('#comparisons tr').forEach(function(row){row.hidden=!row.cells[0].textContent.toLowerCase().includes(value)});
 });
+const byId = id => document.getElementById(id);
+const gallery = byId('vselect');
+function showVolcano(){
+ const entry=gallery.selectedOptions[0], path=entry.value, isPanel=entry.dataset.panel==='1';
+ const folder=path.slice(0,path.lastIndexOf('/')+1);
+ byId('vprev').disabled=gallery.selectedIndex===0;
+ byId('vnext').disabled=gallery.selectedIndex===gallery.length-1;
+ byId('vimage').alt=entry.textContent;
+ byId('vimage').className=isPanel?'':'single';
+ byId('vfull').href=byId('vpng').href=byId('vimage').src=path+'.png';
+ byId('vsvg').href=path+'.svg';
+ byId('vpdf').href=isPanel?folder+'panels.pdf':path+'.pdf';
+ byId('vtable').textContent=isPanel?'拼图索引':'标注清单';
+ byId('vtable').href=isPanel?folder+'index.tsv':path+'.labels.tsv';
+ byId('vsummary').hidden=isPanel;
+ if(isPanel){byId('vsummary').removeAttribute('href')}else{byId('vsummary').href=path+'.summary.tsv'}
+}
+gallery.addEventListener('change',showVolcano);
+byId('vprev').onclick=()=>{gallery.selectedIndex-=1;showVolcano()};
+byId('vnext').onclick=()=>{gallery.selectedIndex+=1;showVolcano()};
+showVolcano();
 </script>
 </body></html>

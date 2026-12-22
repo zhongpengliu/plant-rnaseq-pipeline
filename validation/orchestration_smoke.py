@@ -275,6 +275,9 @@ printf 'export MOCK_ENV=%q\\n' "$5"
                         "results/annotations/*/orgdb/*.tsv", "results/annotations/*/orgdb/*.tar.gz",
                         "results/annotations/*/orgdb/R_Library/**/*"):
             result.update(self.hashes(pattern))
+        # Exclude the volcano rendering cache and its two display tables only.
+        result = {p: h for p,h in result.items() if Path(p).name not in
+                  {"volcano.points.rds","volcano.summary.tsv","volcano.labels.tsv"}}
         self.assertTrue(result)
         return result
 
@@ -289,7 +292,8 @@ printf 'export MOCK_ENV=%q\\n' "$5"
         volcano = next((self.project / "results/de/deg").glob("*/volcano.pdf"))
         self.assertIn(str(volcano.parent.relative_to(self.project) / "all.tsv"), scientific)
         for script, output in (("plot_deseq2.R", "results/de/pca.pdf"),
-                               ("de_figures.R", str(volcano.relative_to(self.project))),
+                               ("de_figures.R", str(volcano.with_name("heatmap.pdf").relative_to(self.project))),
+                               ("volcano.R", str(volcano.relative_to(self.project))),
                                ("plot_orgdb.R", "results/annotations/eggnog5/orgdb/go_level2.pdf")):
             (self.project / output).unlink()
             self.env["MOCK_FAIL_PLOT"] = script
@@ -300,7 +304,11 @@ printf 'export MOCK_ENV=%q\\n' "$5"
             before = len(self.tool_calls())
             self.run_workflow(*options)
             calls = self.tool_calls()[before:]
-            self.assertEqual(len(self.calls_of(calls, "Rscript", script)), 1)
+            self.assertEqual(len(self.calls_of(calls, "Rscript", script)), 2 if script=="volcano.R" else 1)
+            if script == "volcano.R":
+                plans = [json.loads(call["args"][call["args"].index("--plan")+1]) for call in calls]
+                self.assertEqual([job["kind"] for job in plans], ["single", "panels"])
+                self.assertEqual(plans[0]["contrast"], volcano.parent.name)
             self.assertTrue(all((call["tool"] == "Rscript" and Path(call["args"][0]).name == script)
                                 for call in calls), calls)
             self.assertEqual(self.scientific_hashes(), scientific)

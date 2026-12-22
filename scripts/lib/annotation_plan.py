@@ -31,6 +31,11 @@ def configure(config, mode):
         return mode.split("-", 1)[1].split(",")
     wgcna = config.get("wgcna") or {}
     hub = wgcna.get("hub") or {}
+    # Match the Snakemake and R defaults in the report and post-run checks.
+    gs = config.get("gsea_gsva")
+    if isinstance(gs, dict) and (gs.get("enabled") or mode == "gsea-gsva"):
+        gs.setdefault("collections", ["GO_BP", "GO_CC", "GO_MF", "KEGG"])
+        gs.setdefault("annotation_sources", list(SOURCES))
     if len(active) == 1:
         # One global choice also selects the R side of GSVA and the hub table.
         for key in ("enrichment", "gsea_gsva"):
