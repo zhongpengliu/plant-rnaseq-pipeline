@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# v25 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
+# v26 使用现有 Wald 统计量做预排序 GSEA，使用相同实验设计比较 GSVA 得分。
 script_file <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1L])
 if (!file.exists(script_file)) script_file <- gsub("~+~", " ", script_file, fixed = TRUE)
 lib <- file.path(dirname(normalizePath(script_file)), "lib")
@@ -260,7 +260,7 @@ details <- vapply(seq_len(nrow(x$comparisons)), function(i) {
   sprintf("- %s (%s) — %s (n=%d) / %s (n=%d)", row$contrast_id, row$factor, row$numerator,
           sum(values == row$numerator), row$denominator, sum(values == row$denominator))
 }, "")
-writeLines(c("# GSEA 与 GSVA（v25）", "",
+writeLines(c("# GSEA 与 GSVA（v26）", "",
   if (smoke) "本次为小规模验证。" else "本次按配置运行。请以两个 summary 表列出的结果为准，忽略旧配置留下的文件。",
   sprintf("纳入 %d 个样本，设计为 %s。以下列出分子组和分母组，n 为样本数。", ncol(x$expr), params$design),
   details, "",

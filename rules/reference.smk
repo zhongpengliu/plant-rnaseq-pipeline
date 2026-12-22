@@ -23,7 +23,7 @@ rule prepare_reference:
     params:
         settings=(ENV_STAMP, config["reference"]["annotation_format"], config["reference"]["protein_id_type"])
     resources:
-        mem_mb=config["resources"]["counts_memory_mb"]
+        mem_mb=node_memory(config["resources"]["counts_memory_mb"])
     log:
         "logs/prepare_reference.log"
     shell:
@@ -52,7 +52,7 @@ rule hisat2_index:
     threads:
         config["resources"]["index_threads"]
     resources:
-        mem_mb=config["resources"]["index_memory_mb"]
+        mem_mb=node_memory(config["resources"]["index_memory_mb"])
     log:
         "logs/hisat2_index.log"
     shell:
@@ -76,7 +76,7 @@ if HISAT2_SPLICE:
         params:
             settings=ENV_STAMP
         resources:
-            mem_mb=config["resources"]["counts_memory_mb"]
+            mem_mb=node_memory(config["resources"]["counts_memory_mb"])
         log:
             "logs/hisat2_splice_sites.log"
         shell:

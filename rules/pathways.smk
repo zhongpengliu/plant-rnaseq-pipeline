@@ -32,7 +32,7 @@ if config.get("pathway_visualization", {}).get("enabled", False) or MODE == "pat
                 f"results/enrichment/{wildcards.eggnog}/{wildcards.contrast}/all/KEGG/significant.tsv"
         threads: 1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{contrast}.pathway.data.log"
         shell:
@@ -75,7 +75,7 @@ if config.get("pathway_visualization", {}).get("enabled", False) or MODE == "pat
             settings=(ENV_STAMP, config.get("plotting", {}), config["pathway_visualization"]["kegg_cache"])
         threads: 1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{contrast}.pathway.plot.log"
         shell:

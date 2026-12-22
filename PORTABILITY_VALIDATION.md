@@ -1,4 +1,4 @@
-# v25 deployment and validation
+# v26 deployment and validation
 
 ## Install on Linux x86_64
 
@@ -23,6 +23,10 @@ bash scripts/pathway_pub/install_pathway_pub_env.sh
 bash scripts/install_cytoscape_plot_env.sh
 ```
 
+## Slurm requirements
+
+Use a shared installation and project with consistent absolute paths and a working Slurm client on each execution host. The bundled executor runs concurrent `srun --exact` steps inside one allocation. Validate the [resource settings](config/README.md#cluster-submission) with `--dry-run` before scheduling. See the [live two-node check](validation/README.md) for a reproducible integration test with synthetic reads.
+
 ## Validate a new project
 
 1. Use `bash new_project.sh /path/to/project` with a new directory. Follow [the configuration guide](config/README.md). Replace placeholders and verify the genome, matching annotation, library type, independent replicates and comparison directions. Use `metadata.sh` if generating tables from a sample-information file.
@@ -44,7 +48,7 @@ From the workflow root, the first command exercises positive and negative qualit
 
 ```bash
 .pixi/envs/workflow/bin/python validation/quality_checks.py
-.pixi/envs/workflow/bin/python validation/v25_core.py
+.pixi/envs/workflow/bin/python validation/v26_core.py
 ```
 
 See [validation](validation/README.md) for additional checks. Some tests exercise scheduling with simulated executables. A dry run, synthetic inputs or simulated software cannot establish accuracy for a new species, database release or study. This repository includes no private reads, genomes, eggNOG databases, precomputed scientific results or wet-lab validation.

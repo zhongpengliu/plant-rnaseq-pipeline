@@ -1,4 +1,4 @@
-# v25 module interface
+# v26 module interface
 
 Run analyses with `bash run.sh --config /path/to/project/config.yaml`, adding at most one mode from the table. Use `new_project.sh` to create a fresh project and `metadata.sh` to generate sample and comparison tables if needed. See [deployment](PORTABILITY_VALIDATION.md) and [input requirements](config/README.md).
 
@@ -9,6 +9,10 @@ Run analyses with `bash run.sh --config /path/to/project/config.yaml`, adding at
 - A full run and `--core-only` start from paired reads and check the DE design, including in dry runs. Other modes consume existing project outputs. Supply the actual sample and contrast tables used for the analysis.
 - eggNOG 5 and 7 have separate annotations, OrgDBs, enrichment results and pathway products. ORA requires finite `padj` and finite selected log2 fold change. Intersection ORA intersects the eligible backgrounds across the specified comparisons before restricting to each annotation category. An output directory containing unexpected files or a symlink is unsafe for an intersection rerun.
 - `--pathway-pub-only` uses its isolated Python environment and existing pathway tables. It bypasses Snakemake, Pixi, Pathview and KEGG. `--dry-run` validates table inputs without drawing figures.
+
+## Slurm execution
+
+Every Snakemake mode accepts `--slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256` or equivalent YAML. Each number after the node count applies to a single host. The workflow uses one batch allocation and one controller. Within an allocation the launcher verifies the grant and reuses it. `--local` keeps execution on the current host. The offline `--pathway-pub-only` route retains its own single-node template. See [resource settings](config/README.md#cluster-submission).
 
 ## Required data and outputs
 

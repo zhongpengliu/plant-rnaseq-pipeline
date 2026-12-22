@@ -38,7 +38,9 @@ databases or OrgDB settings. The full workflow also requires those fields.
 | `orgdb.author` / `maintainer` | `CHANGE_ME` | Names written into the custom OrgDB metadata |
 | `samples` / `contrasts` | `samples.tsv` / `contrasts.tsv` | Paths to the tables generated or edited for this project |
 | `wgcna.traits` | `traits.tsv` | Numeric trait table if WGCNA is enabled |
-| `resources.cores` / `total_memory_gb` | example integers | Must match the actual Slurm (or local) allocation |
+| `executor` | `local` | Run locally or set `slurm` to use multiple hosts |
+| `resources.cores` / `total_memory_gb` | example integers | Local CPU and memory budgets |
+| `slurm.nodes` / `cpus_per_node` / `memory_gb_per_node` | 2 / 64 / 256 | Homogeneous node count, CPUs and GiB per node |
 
 Copy the eggNOG path fields from `config/config.database_paths.example.yaml`
 into the project `config.yaml`. The fragment contains only database paths.
@@ -46,7 +48,7 @@ into the project `config.yaml`. The fragment contains only database paths.
 `traits.simulated.example.tsv` contains clearly synthetic numbers for
 layout tests only. Do not treat it as measured phenotypes.
 
-## v25 samples and comparisons
+## v26 samples and comparisons
 
 You can edit the two project TSV files directly. Each row in `samples.tsv`
 needs `sample_id`, `read1`, `read2` and `condition`. Combine technical lanes
@@ -71,7 +73,7 @@ direction only. An empty list generates both directions within each
 mode. Generating tables and selecting a family for statistical correction
 are separate steps.
 
-## v25 statistical scope
+## v26 statistical scope
 
 Full and `--core-only` runs check the model before scheduling jobs, including
 during dry-runs. For paired samples with measured RNA integrity numbers
@@ -122,6 +124,20 @@ to check the core workflow without eggNOG. For the full analysis, set
 the database and taxonomy fields and omit `--core-only`.
 
 ## Cluster submission
+
+Set `executor: slurm` and edit the `slurm` section, or provide the parameters at launch. CLI values override YAML. `--dry-run` plans without submitting. Slurm submission returns a job ID by default. Add `--wait` to propagate the batch job exit status.
+
+```bash
+bash run.sh --config /shared/project/config.yaml --slurm --core-only \
+  --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --wait
+```
+
+Set `--partition`, `--account`, `--qos`, `--time` as required by the site. Quote times in YAML. `--retries 1` allows one extra attempt per failed task within the current allocation. Use `--local` to explicitly override a Slurm configuration on a single host. The standalone publication plotter has its own submission example.
+
+One allocation holds exactly the requested nodes. Each task gets one `srun` step on one host with exclusive CPUs and a memory request. Set per-rule `*_memory_mb` in MiB for Slurm. An oversized task fails the plan even if the combined memory of the nodes is sufficient. The main job log is `logs/slurm-<jobid>.log`. See `results/provenance/<run-id>/steps.jsonl` for task placements, requested resources, elapsed seconds and exit codes.
+
+On an existing allocation launch a single controller directly from the batch script or allocation shell. Do not prefix the controller with `srun` or submit multiple controllers for one project. Match the node count exactly and use explicit `--mem`. The allocation must support concurrent `srun --exact` steps and expose common paths across all nodes. The bundled executor uses the locked Snakemake installation. See [multi-node template](../templates/submit_multinode.slurm).
+
 
 Slurm scripts in `templates/` use `your_partition`, `/path/to/plant-rnaseq-pipeline`
 and `/path/to/project`. Copy them next to the project (or into `logs/`), fill

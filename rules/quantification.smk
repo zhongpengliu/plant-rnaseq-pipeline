@@ -18,7 +18,7 @@ rule feature_counts:
     threads:
         config["resources"]["counts_threads"]
     resources:
-        mem_mb=config["resources"]["counts_memory_mb"]
+        mem_mb=node_memory(config["resources"]["counts_memory_mb"])
     log:
         "logs/featurecounts.log"
     shell:
@@ -61,7 +61,7 @@ rule expression_matrices:
     threads:
         1
     resources:
-        mem_mb=config["resources"]["counts_memory_mb"]
+        mem_mb=node_memory(config["resources"]["counts_memory_mb"])
     log:
         "logs/expression_matrices.log"
     shell:
@@ -92,7 +92,7 @@ rule legacy_expression_scaling:
     threads:
         1
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/legacy_expression_scaling.log"
     shell:
@@ -142,7 +142,7 @@ rule expression_normalization:
     threads:
         1
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/expression_normalization.log"
     shell:

@@ -1,14 +1,37 @@
-# 植物转录组 RNA-seq 流程 v25
+# 植物转录组 RNA-seq 流程 v26
 
 英文总览见 [README.md](README.md)。本页为完整中文说明。
 
-![植物转录组分析流程技术路线图](docs/assets/plant_rnaseq_workflow_zh.png)
+## 单节点与 Slurm 多节点
 
-*历史架构图（v24）。v25 的运行方式和参数以本页及 [配置说明](config/README.md) 为准。*
+v26 默认在当前节点运行。选择 `--slurm` 后，一个 Snakemake 主控在同一次分配里给不同节点派发任务。两种运行方式使用相同的样本表、分析参数和结果目录。完整设置见 [Slurm 多节点指南](docs/slurm.md)。
 
-## v25 独立运行
+```bash
+# 从已配置好本版环境和项目的提交节点启动
+CFG=/shared/project/config.yaml
+bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only --dry-run
+bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only
+```
 
-在新的可写目录检出 v25 或解压源码。使用本版附带的模板和锁文件创建新项目。可复用原始测序数据、参考文件和对应的官方数据库。无需旧版源码、环境、索引或中间结果。保留原项目以便比对。
+两台节点各 64 CPU、256 GiB。若每个样本的比对与排序申请 16 CPU、64 GiB，且没有其他任务占用，最多可同时比对 8 个样本。按实际资源修改示例，使用 `--partition` 指定分区，使用 `--wait` 等待完成。节点之间须共享项目、源码、环境和输入文件。完整运行请配置两套注释库并去掉 `--core-only`。在已分配的单台机器用 `--local --cores 64 --memory-gb 256` 明确指定本地运行。
+
+```mermaid
+flowchart TD
+    A["run.sh · 一个项目一个主控"] --> B["local · 当前机器"]
+    A --> C["slurm · 一次资源分配"]
+    C --> D["节点 1 · 64 CPU / 256 GiB"]
+    C --> E["节点 2 · 64 CPU / 256 GiB"]
+    D --> F["共享项目目录"]
+    E --> F
+    B --> F
+    F --> G["全部样本就绪后统一计数和建模"]
+```
+
+[历史分析路线图（v24）](docs/assets/plant_rnaseq_workflow_zh.png) · [v26 模块与输入要求](MODULE_INTERFACE.md)
+
+## v26 独立运行
+
+在新的可写目录检出 v26 或解压源码。使用本版附带的模板和锁文件创建新项目。可复用原始测序数据、参考文件和对应的官方数据库。无需旧版源码、环境、索引或中间结果。保留原项目以便比对。
 
 ```bash
 bash install_envs.sh --locked
@@ -87,7 +110,7 @@ Snakemake 规则在 `rules/*.smk`。失败后可用同一条 `run.sh` 命令续�
 2. 在流程根目录运行：`bash install_envs.sh --locked`，然后 `bash check_envs.sh`。
 3. `bash new_project.sh /path/to/project`，编辑该目录中的 `config.yaml`、`samples.tsv`、`contrasts.tsv`。填写基因组、注释、eggNOG 数据库路径、文库链特异性和 OrgDB 分类信息。详见 [config/README.md](config/README.md)。
 4. 预运行：`./run.sh --config /path/to/project/config.yaml --dry-run`
-5. 在与 `resources.cores`、`resources.total_memory_gb` 一致的资源上运行，或用 `--cores`、`--memory-gb` 覆盖。通用 Slurm 模板见 `templates/`。
+5. 单节点按已分配资源设置 `--cores`、`--memory-gb`。多节点使用 `--slurm` 和每节点参数，或复制 [多节点模板](templates/submit_multinode.slurm) 后修改并提交。
 6. 核心步骤完成后：`bash check_run.sh /path/to/project`
 
 可选环境：

@@ -24,7 +24,7 @@ rule fastqc_raw:
     threads:
         min(2, config["resources"]["fastqc_threads"])
     resources:
-        mem_mb=config["resources"]["fastqc_memory_mb"]
+        mem_mb=node_memory(config["resources"]["fastqc_memory_mb"])
     log:
         "logs/{sample}.fastqc.raw.log"
     shell:
@@ -67,7 +67,7 @@ rule trim_reads:
     threads:
         min(16, config["resources"]["fastp_threads"])
     resources:
-        mem_mb=config["resources"]["fastp_memory_mb"]
+        mem_mb=node_memory(config["resources"]["fastp_memory_mb"])
     log:
         "logs/{sample}.fastp.log"
     shell:
@@ -107,7 +107,7 @@ rule fastqc_clean:
     threads:
         min(2, config["resources"]["fastqc_threads"])
     resources:
-        mem_mb=config["resources"]["fastqc_memory_mb"]
+        mem_mb=node_memory(config["resources"]["fastqc_memory_mb"])
     log:
         "logs/{sample}.fastqc.clean.log"
     shell:

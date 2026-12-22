@@ -24,7 +24,7 @@ rule differential_expression:
     threads:
         1
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/deseq2.log"
     shell:
@@ -63,7 +63,7 @@ rule plot_deseq2:
         settings=ENV_STAMP,
         plotting=config.get("plotting", {})
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/deseq2.plot.log"
     shell:

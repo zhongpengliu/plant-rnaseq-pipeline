@@ -29,7 +29,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
         threads:
             1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{contrast}.enrichment.log"
         shell:
@@ -71,7 +71,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
         threads:
             1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{contrast}.enrichment.plot.log"
         shell:
@@ -111,7 +111,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
         threads:
             1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{intersection}.intersection_enrichment.log"
         shell:
@@ -141,7 +141,7 @@ if (config.get("enrichment", {}).get("enabled", False) or MODE in ("enrichment",
         threads:
             1
         resources:
-            mem_mb=config["resources"]["r_memory_mb"]
+            mem_mb=node_memory(config["resources"]["r_memory_mb"])
         log:
             "logs/{eggnog}.{intersection}.intersection_enrichment.plot.log"
         shell:

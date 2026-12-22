@@ -204,7 +204,8 @@ elif tool == "featureCounts":
         print("featureCounts v2.1.1 (mock)")
     else:
         bamfiles = args[args.index("-o") + 2:]
-        assert len(bamfiles) == 27, len(bamfiles)
+        expected = [line.split("\t", 1)[0] for line in Path("samples.tsv").read_text().splitlines()[1:]]
+        assert expected and [Path(name).stem for name in bamfiles] == expected, bamfiles
         assert all(Path(path).is_file() for path in bamfiles)
         assert 1 <= int(value("-T")) <= 32
         assert value("-Q") == os.environ.get("MOCK_EXPECT_FEATURECOUNTS_MAPQ", "10")

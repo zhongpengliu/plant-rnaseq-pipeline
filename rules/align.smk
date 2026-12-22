@@ -21,7 +21,7 @@ rule align_reads:
     threads:
         config["resources"]["align_threads"]
     resources:
-        mem_mb=config["resources"]["align_memory_mb"]
+        mem_mb=node_memory(config["resources"]["align_memory_mb"])
     log:
         "logs/{sample}.alignment.log"
     shell:
@@ -83,7 +83,7 @@ rule bam_index:
     threads:
         config["resources"]["align_threads"]
     resources:
-        mem_mb=config["resources"]["align_memory_mb"]
+        mem_mb=node_memory(config["resources"]["align_memory_mb"])
     log:
         "logs/{sample}.index.log"
     shell:

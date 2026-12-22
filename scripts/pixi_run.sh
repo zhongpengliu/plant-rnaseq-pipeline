@@ -19,4 +19,14 @@ hook=$("$pixi" shell-hook --manifest-path "$manifest" --environment "$environmen
     exit 1
 }
 eval "$hook"
+# R refuses a temporary directory containing spaces. The project and the
+# configured tool scratch paths may still contain them. Select on this worker.
+if [[ $environment == r && ${TMPDIR:-${TMP:-${TEMP:-}}} == *[[:space:]]* ]]; then
+    for temp in "${SLURM_TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp; do
+        if [[ $temp != *[[:space:]]* && -d $temp && -w $temp && -x $temp ]]; then
+            export TMPDIR="$temp" TMP="$temp" TEMPDIR="$temp" TEMP="$temp"
+            break
+        fi
+    done
+fi
 exec "$@"

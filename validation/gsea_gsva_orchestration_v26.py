@@ -96,7 +96,7 @@ def verify(project):
     assert "rule gsea_gsva:" in run(cmd + ["--dry-run"])
     run(cmd)
     assert old == (gsea.read_bytes(), scores.read_bytes())
-    print("PASS v25 DESeq2 -> 20 KEGG sets x 2 contrasts, GSVA/limma, tracked collections, resumption and seeded replay")
+    print("PASS v26 DESeq2 -> 20 KEGG sets x 2 contrasts, GSVA/limma, tracked collections, resumption and seeded replay")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Exercise run.sh --core-only with real tools and seeded synthetic paired reads.
 
-Run .pixi/envs/workflow/bin/python validation/v25_core.py.
+Run .pixi/envs/workflow/bin/python validation/v26_core.py.
 Use --project <new directory> to retain the project for manual inspection.
 """
 import argparse

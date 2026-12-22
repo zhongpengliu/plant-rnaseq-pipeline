@@ -195,7 +195,7 @@ eggnog7:
   # diamond / mmseqs：选择eggNOG7的蛋白搜索软件，不改变5的固定DIAMOND分支。
   # diamond 使用下面的 sensitivity；mmseqs 使用 mmseqs_sensitivity，需对应搜索数据库。
   # 不同软件找到的种子匹配可能不同，不能保证两种方法输出完全相同。
-  # mmseqs 默认仍申请全部总线程/总内存预算，不使用 annotation_threads / eggnog7_memory_mb。
+  # mmseqs 默认申请单台节点的全部线程和内存预算，不使用 annotation_threads / eggnog7_memory_mb。
   # 如需限制，可在 resources.eggnog7_mmseqs_threads / eggnog7_mmseqs_memory_mb 填写正整数上限；
   # 留空、null 或 0 表示不设上限，行为与原来一致。
   search_method: diamond
@@ -542,10 +542,23 @@ orgdb:
   # 只写入包信息，不会向邮箱发送消息；更换维护者时更新此字段。
   maintainer: 'CHANGE_ME <your_email@example.com>'
 
-# 单节点调度资源：总预算决定任务并发，每任务字段表示申请值，不是实际总会用满。
-# *_memory_mb为Snakemake的MB调度请求（十进制）；不是操作系统硬性内存限制。
+# 执行方式：local 为单节点运行；slurm 使用一次分配的节点运行所有 Snakemake 任务。
+# 可通过 --local 或 --slurm 切换。详见 docs/slurm.md。以下为同规格节点的示例。
+executor: local
+slurm:
+  nodes: 2                   # --nodes
+  cpus_per_node: 64          # --cpus-per-node，单个任务不能跨节点
+  memory_gb_per_node: 256    # --memory-gb-per-node，GiB，每节点独立核算
+  partition: null            # --partition，留空使用集群默认分区
+  account: null              # --account
+  qos: null                  # --qos
+  retries: 0                 # --retries，单个任务失败后在本次作业内额外重试的次数
+  time: "24:00:00"           # --time，可写 "2-00:00:00"；必须加引号，null 用集群默认值
+
+# 前两个字段是本地预算。Slurm 模式使用上面的每节点预算，其余每规则字段两种模式共用。
+# *_memory_mb 是 Snakemake 的调度请求。Slurm 将其作为 MiB 传给 srun --mem，实际限制由站点配置决定。
 # 增加申请不会预分配同量内存；软件实际占用取决于数据和参数，预算应留出节点余量。
-# 规则会按可用cores分配实际线程，固定单线程步骤不会因提高预算自动并行。
+# 每项任务的线程上限是单台节点的 CPU 预算，固定单线程步骤不会因提高预算自动并行。
 # 官方依据：https://snakemake.readthedocs.io/en/stable/snakefiles/rules.html#resources
 resources:
 
@@ -554,8 +567,8 @@ resources:
   cores: 64
 
   # 总调度内存预算字段，可由run.sh --memory-gb覆盖；运行入口按此值乘1024传给mem_mb。
-  # 例如填460实际申请471040 MB（约471 GB）；这是现有代码的换算，不是物理460 GiB承诺。
-  # 请结合节点真实可用内存填写，给系统和其他进程留余量；本次保留原字段名/值及换算方式。
+  # 例如填 460 时，Snakemake 可调度的 mem_mb 总量为 471040。
+  # 请结合节点真实可用内存填写，给系统与主控留余量。
   # 限制任务的调度并发，不是阻止进程超用的硬性限额。
   total_memory_gb: 460
 
@@ -565,7 +578,7 @@ resources:
   tmp_dir: /tmp/rnaseq-bookstyle
 
   # 每次FastQC任务的线程请求；同时检查R1/R2两份文件，模板最多给2线程。
-  # 增加到2以上不会使这个任务获得更多文件线程；仍受总cores约束。
+  # 增加到2以上不会使这个任务获得更多文件线程；仍受单节点 CPU 预算约束。
   fastqc_threads: 2
 
   # 每个原始/清洗后FastQC任务的调度内存申请，不是FastQC命令的JVM内存参数。
@@ -585,15 +598,15 @@ resources:
   # 一个项目共用一次索引，不是每个样本分别建一次。
   index_threads: 32
 
-  # HISAT2建索引的调度内存申请；131072 MB约131 GB，实际占用取决于参考大小。
+  # HISAT2建索引的调度内存申请；Slurm 下 131072 MiB 为 128 GiB，实际占用取决于参考大小。
   index_memory_mb: 131072
 
   # 每个样本HISAT2比对+samtools排序共享的线程请求，不是两个程序各用这么多。
   # 例如实际分到16核、sort_extra_threads为4时：HISAT2用11，排序主线程1+额外4。
-  # 实际只分到1核时，模板改为先比对后排序；请求值仍受总cores预算约束。
+  # 实际只分到1核时，模板改为先比对后排序；请求值仍受单节点 CPU 预算约束。
   align_threads: 16
 
-  # 每样本比对+排序的整体调度内存申请；65536 MB约65.5 GB。
+  # 每样本比对+排序的整体调度内存申请；Slurm 下 65536 MiB 为 64 GiB。
   # 它与下面samtools每线程 -m 参数不同；更高申请通常限制同时运行的样本数。
   align_memory_mb: 65536
 
@@ -606,31 +619,31 @@ resources:
   # 需与align_memory_mb及排序线程数配合，降低此值可能产生更多临时排序文件。
   sort_memory_per_thread_mb: 4096
 
-  # 一次读取全部BAM的featureCounts任务线程请求，对应 -T；受总cores约束。
+  # 一次读取全部BAM的featureCounts任务线程请求，对应 -T；受单节点 CPU 预算约束。
   # 不是每个样本单独再申请同样线程。
   counts_threads: 32
 
   # featureCounts、参考准备及表达矩阵生成共用的调度内存申请。
-  # 16384 MB约16.4 GB；实际任务占用各不相同，这不是统计方法参数。
+  # Slurm 下 16384 MiB 为 16 GiB；实际任务占用各不相同，这不是统计方法参数。
   counts_memory_mb: 16384
 
   # eggNOG5和eggNOG7 DIAMOND模式的每任务线程请求，传给mapper --cpu。
-  # eggNOG7 MMseqs模式默认不读取此值，而是申请 resources.cores 的全部总预算；
+  # eggNOG7 MMseqs 模式默认申请一台节点的全部 CPU 预算。
   # 可用下方 eggnog7_mmseqs_threads 设置上限。
   annotation_threads: 32
 
-  # eggNOG5任务的调度内存申请；98304 MB约98.3 GB。
+  # eggNOG5任务的调度内存申请；Slurm 下 98304 MiB 为 96 GiB。
   # 当前不使用 --dbmem把整个注释库载入内存；提高申请不会自动启用该功能。
   eggnog5_memory_mb: 98304
 
-  # 仅eggNOG7 DIAMOND模式的调度内存申请；98304 MB约98.3 GB。
-  # MMseqs模式默认使用整个total_memory_gb预算，避免与其他任务并发占用大量内存。
+  # 仅eggNOG7 DIAMOND模式的调度内存申请；Slurm 下 98304 MiB 为 96 GiB。
+  # MMseqs 模式默认使用一台节点的全部内存预算。
   # 此值不是数据库所需磁盘空间；磁盘看scratch_dir的可用容量。
   eggnog7_memory_mb: 98304
 
   # 仅 eggNOG7 search_method=mmseqs 时生效的可选上限。
-  # null、空值或 0：保持原行为，申请全部总线程/总内存预算。
-  # 填写正整数后，实际申请为 min(上限, 总预算)；DIAMOND 模式忽略这两项。
+  # 留空、null 或 0 表示申请单节点的全部线程或内存预算。
+  # 填写正整数后，实际申请为 min(上限, 单节点预算)。DIAMOND 模式忽略这两项。
   eggnog7_mmseqs_threads: null
   eggnog7_mmseqs_memory_mb: null
 
@@ -642,7 +655,7 @@ resources:
   # 单线程禁用WGCNA多线程，BLAS限制为1避免叠加；性状关联/Cytoscape当前固定单线程。
   wgcna_threads: 32
 
-  # 四个WGCNA步骤的调度内存申请；65536 MB约65.5 GB，受总预算调度。
+  # 四个WGCNA步骤的调度内存申请；Slurm 下 65536 MiB 为 64 GiB，受总预算调度。
   # 分块大小、基因数影响实际占用；不代表软件一定用此量或超过此量就被自动终止。
   wgcna_memory_mb: 65536
 

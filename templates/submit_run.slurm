@@ -1,27 +1,23 @@
-#!/usr/bin/env bash
-# Generic Slurm template for the main RNA-seq workflow (Snakemake via run.sh).
-# Copy this file, fill the placeholders, and submit from a login node.
-# Pathview (--pathway-only or a full run that includes pathway figures) needs
-# outbound access to KEGG on first use unless a local kegg_cache already exists.
-# Prefer a login node or a partition with internet for Pathview; use
-# templates/submit_pathway_pub.slurm on offline compute nodes afterwards.
-#SBATCH --job-name=rnaseq
+#!/bin/bash
+# Single-node batch example. For multiple nodes see submit_multinode.slurm.
+#SBATCH --job-name=rnaseq-local
 #SBATCH --partition=your_partition
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=64
+#SBATCH --mem=256G
 #SBATCH --time=24:00:00
-#SBATCH --output=/path/to/project/logs/slurm_rnaseq_%j.out
-#SBATCH --error=/path/to/project/logs/slurm_rnaseq_%j.err
+#SBATCH --chdir=/path/to/project
+#SBATCH --output=slurm-rnaseq-%j.log
 
 set -euo pipefail
-set +u
-source /etc/profile
-set -u
-
+umask 077
 TPL=/path/to/plant-rnaseq-pipeline
-PROJ=/path/to/project
-mkdir -p "$PROJ/logs"
-
-# Example: full run. Replace with a --*-only mode if you are resuming a module.
-bash "$TPL/run.sh" --config "$PROJ/config.yaml" --cores "${SLURM_CPUS_PER_TASK:-16}" --memory-gb 64
+: "${SLURM_CPUS_PER_TASK:?submit via sbatch}" "${SLURM_MEM_PER_NODE:?set --mem}"
+if (( SLURM_MEM_PER_NODE < 1024 || SLURM_MEM_PER_NODE % 1024 != 0 )); then
+    echo 'Use --mem=<integer>G in this template.' >&2
+    exit 2
+fi
+# Example full run. Add --core-only to omit annotation and optional modules.
+exec bash "$TPL/run.sh" --config "$PWD/config.yaml" --local \
+    --cores "$SLURM_CPUS_PER_TASK" --memory-gb "$((SLURM_MEM_PER_NODE / 1024))"

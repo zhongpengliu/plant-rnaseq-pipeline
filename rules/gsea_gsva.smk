@@ -60,7 +60,7 @@ if MODE == "gsea-gsva" or (MODE == "all" and config["gsea_gsva"]["enabled"]):
         threads:
             config["resources"]["cores"]
         resources:
-            mem_mb=max(int(config["resources"].get("r_memory_mb", 32768)), 32768)
+            mem_mb=node_memory(max(int(config["resources"].get("r_memory_mb", 32768)), 32768))
         log:
             "logs/gsea_gsva.log"
         shell:

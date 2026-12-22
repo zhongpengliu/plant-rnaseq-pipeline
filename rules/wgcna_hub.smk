@@ -33,7 +33,7 @@ if config.get("wgcna", {}).get("enabled", False):
                 plotting=config.get("plotting", {})
             threads: 1
             resources:
-                mem_mb=config["resources"]["r_memory_mb"]
+                mem_mb=node_memory(config["resources"]["r_memory_mb"])
             log:
                 "logs/wgcna_hub.log"
             shell:

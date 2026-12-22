@@ -1,12 +1,23 @@
-# Plant RNA-seq workflow v25
+# Plant RNA-seq workflow v26
 
 English overview. The complete Chinese manual is in [README.zh-CN.md](README.zh-CN.md).
 
-![Plant RNA-seq Pipeline Architecture](docs/assets/plant_rnaseq_workflow_en.png)
+## Local and multi-node execution
 
-*Historical v24 architecture diagram. For v25 use the commands below and the [configuration guide](config/README.md).*
+Run on a single host by default. For Slurm, start one controller per project. It schedules concurrent single-node job steps inside one allocation. Source, environments, inputs and project files must be accessible at the same absolute paths on all nodes.
 
-## Standalone v25
+```bash
+# From the submission host after installing the workflow and preparing the project
+CFG=/shared/project/config.yaml
+bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only --dry-run
+bash run.sh --config "$CFG" --slurm --nodes 2 --cpus-per-node 64 --memory-gb-per-node 256 --core-only
+```
+
+This example allocates two nodes with 64 CPUs and 256 GiB **each**. Up to eight alignments can run concurrently at 16 CPUs and 64 GiB per sample, subject to competing tasks and I/O. Use `--partition` to select a queue and `--wait` to wait for completion. Remove `--core-only` after configuring both annotation databases for a full run. Use `--local --cores 64 --memory-gb 256` on a single allocated machine.
+
+See [configuration](config/README.md), [Slurm guide in Chinese](docs/slurm.md), [batch example](templates/submit_multinode.slurm) and [workflow modules](MODULE_INTERFACE.md). The [historical v24 diagram](docs/assets/plant_rnaseq_workflow_en.png) illustrates the scientific steps.
+
+## Standalone v26
 
 Check out or extract this source in a writable directory and create a new project from its templates. Supply your own reads, reference and databases. No earlier workflow checkout, environment, index or output tree is needed.
 
@@ -87,7 +98,7 @@ Snakemake rules live in `rules/*.smk`. Failed jobs can be resumed with the same 
 2. From the workflow root: `bash install_envs.sh --locked` then `bash check_envs.sh`.
 3. `bash new_project.sh /path/to/project` and edit `/path/to/project/config.yaml`, `samples.tsv` and `contrasts.tsv`. Fill genome, annotation, eggNOG database paths, library type and OrgDB taxonomy fields. See [config/README.md](config/README.md).
 4. Plan: `./run.sh --config /path/to/project/config.yaml --dry-run`
-5. Run on an allocation that matches `resources.cores` and `resources.total_memory_gb`, or pass `--cores` and `--memory-gb`. Example Slurm templates are in `templates/`.
+5. For local execution match `--cores` and `--memory-gb` to the available resources. For multi-node Slurm use the per-node settings above or the [multi-node template](templates/submit_multinode.slurm).
 6. After a full (or core) run: `bash check_run.sh /path/to/project`
 
 Optional environments:

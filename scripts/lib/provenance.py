@@ -48,14 +48,14 @@ def utc():
 
 
 @contextmanager
-def record_run(root, cfg_path, cfg, mode, cores, memory, force):
+def record_run(root, cfg_path, cfg, mode, cores, memory, force, execution=None):
     project = cfg_path.parent
     parent = project / "results/provenance"
     parent.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix=utc().replace(":", "-") + "-", dir=parent))
     manifest = out / "manifest.json"
     state = {"version": (root / "VERSION").read_text().strip(), "mode": mode, "status": "running",
-             "started": utc(), "cores": cores, "memory_gb": memory, "force_all": force,
+             "execution": execution, "started": utc(), "cores": cores, "memory_gb": memory, "force_all": force,
              "sha256": {}, "reference_release": cfg["reference"].get("release"),
              "references": {}, "databases": {}, "software": software(root)}
     paths = {"config": cfg_path, "pixi.lock": root / "pixi.lock"}
@@ -92,7 +92,7 @@ def record_run(root, cfg_path, cfg, mode, cores, memory, force):
         pending.replace(manifest)
     save()
     try:
-        yield
+        yield out
     except BaseException:
         state["status"] = "failed"
         raise

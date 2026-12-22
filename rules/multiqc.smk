@@ -20,7 +20,7 @@ rule multiqc_report:
     threads:
         1
     resources:
-        mem_mb=config["resources"]["multiqc_memory_mb"]
+        mem_mb=node_memory(config["resources"]["multiqc_memory_mb"])
     log:
         "logs/multiqc.log"
     shell:

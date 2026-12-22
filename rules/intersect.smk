@@ -29,7 +29,7 @@ if config["venn"]["enabled"]:
         threads:
             1
         resources:
-            mem_mb=min(config["resources"]["r_memory_mb"], 4096)
+            mem_mb=node_memory(min(config["resources"]["r_memory_mb"], 4096))
         log:
             "logs/venn.{plot}.log"
         shell:

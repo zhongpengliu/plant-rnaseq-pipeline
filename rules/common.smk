@@ -100,10 +100,8 @@ for key, flag in (("primary_only", "--primary"), ("require_both_mapped", "-B"),
         raise ValueError(f"配置错误：featurecounts.{key} 必须是 YAML 布尔值 true 或 false（不加引号），当前为 {enabled!r}。")
     if enabled:
         FC_OPTIONS.append(flag)
-DB7_FILES = ["eggnog.db", "eggnog.taxa.db", "eggnog.taxa.db.traverse.pkl", "go-basic.obo"]
-DB7_FILES += ["eggnog_proteins.dmnd"] if config["eggnog7"]["search_method"] == "diamond" else [
-    "mmseqs/" + name for name in ("mmseqs.db", "mmseqs.db.dbtype", "mmseqs.db.index",
-    "mmseqs.db.lookup", "mmseqs.db.source", "mmseqs.db_h", "mmseqs.db_h.dbtype", "mmseqs.db_h.index")]
+from eggnog_space import database_files
+DB7_FILES = database_files(config["eggnog7"]["search_method"])
 ORGDB_FILES = ["custom_orgdb.tar.gz", "gene2go.tsv", "go_term_names.tsv", "annotation_stats.tsv",
     "go_level2.tsv", "kegg_pathways.tsv", "kegg_classification.tsv", "kegg_unmapped.tsv",
     "cog_annotations.tsv", "cog_classification.tsv", "cog_unmapped.tsv",
@@ -174,11 +172,29 @@ def _optional_positive_int(value, label):
         config_error(f"{label} 必须是正整数，或留空/0 表示不设上限；当前为 {value!r}。")
     return None if number <= 0 else number
 
+def node_memory(value):
+    """Check before Snakemake can downscale a memory request to the global pool.
+    A callable defers the check to the selected rules, including in dry runs.
+    """
+    if config.get("_execution") != "slurm":
+        return value
+
+    def check(wildcards):
+        limit = memory_budget_mb()
+        if type(value) is not int or value < 1 or value > limit:
+            config_error(f"该任务申请 {value} MiB，单节点内存上限为 {limit} MiB。"
+                         "请核对 resources 中对应的 *_memory_mb 或提高 --memory-gb-per-node。")
+        return value
+    return check
+
+def node_cpus():
+    return int(config.get("_node_cpus", config["resources"]["cores"]))
+
 def memory_budget_mb():
     return int(config.get("_memory_budget_mb", int(config["resources"]["total_memory_gb"] * 1024)))
 
 def eggnog7_mmseqs_threads():
-    total = int(config["resources"]["cores"])
+    total = node_cpus()
     cap = _optional_positive_int(config.get("resources", {}).get("eggnog7_mmseqs_threads"),
                                  "resources.eggnog7_mmseqs_threads")
     return min(cap, total) if cap is not None else total
@@ -271,7 +287,7 @@ if MODE in ("enrichment", "pathway") or (MODE == "all" and (enrichment_requested
 if config.get("eggnog7", {}).get("search_method") == "mmseqs":
     mmseqs_threads = eggnog7_mmseqs_threads()
     mmseqs_mem = eggnog7_mmseqs_memory_mb()
-    total_threads = int(config["resources"]["cores"])
+    total_threads = node_cpus()
     total_mem = memory_budget_mb()
     if mmseqs_threads >= total_threads or mmseqs_mem >= total_mem:
         hint = ("未设置上限时可能占满节点；可在 resources.eggnog7_mmseqs_threads / "
@@ -279,7 +295,7 @@ if config.get("eggnog7", {}).get("search_method") == "mmseqs":
     else:
         hint = "已按 resources.eggnog7_mmseqs_threads / eggnog7_mmseqs_memory_mb 截断申请值。"
     print(f"警告：eggNOG7 已选择 mmseqs 搜索，将申请 threads={mmseqs_threads}、"
-          f"mem_mb={mmseqs_mem}（当前总预算 threads={total_threads}、mem_mb={total_mem}）。{hint}",
+          f"mem_mb={mmseqs_mem}（当前单节点预算 threads={total_threads}、mem_mb={total_mem}）。{hint}",
           file=sys.stderr)
 
 # 富集表与图分开追踪；旧项目没有 enrichment 段时默认不接入。

@@ -1,4 +1,4 @@
-# v25 验收
+# v26 验收
 
 在 Linux x86_64 上从本版本源码根目录运行。需要 Pixi、Bash、curl、GNU tar、sha256sum、pdfinfo（Poppler）和 DejaVu Sans。Pixi 默认在本目录的 `.pixi/envs/` 安装环境。安装时需要网络，测试使用本地生成的合成数据。测试会创建临时项目，运行时间取决于 CPU、内存、磁盘与并发任务。
 
@@ -13,6 +13,7 @@ bash validation/run_all.sh
 
 | 组 | 核对内容 |
 | --- | --- |
+| `slurm` | 校验两台 64 CPU 的资源换算、分配检查与节点内存限制、共享路径、单节点输入不可见时保护已有结果、配置优先级、任务落点、失败重试与续跑、完整和局部入口。常规测试不提交真实作业。 |
 | `inputs` | 五个环境、样本与比较、设计预检、参考 ID、质控错误、Snakemake 的执行计划与续跑。包含真实多分块网络绘图，覆盖单节点、7 个模块和缺少第一个分块。调度测试在隔离目录用替身模拟部分工具，核对参数、依赖及失败恢复。 |
 | `core` | 真实 samtools 索引、FastQC、fastp、HISAT2、featureCounts、MultiQC、DESeq2、严格质量报告，以及 R1/R2 交换后的增量重算与干净目录对照。 |
 | `statistics` | 计数、表达矩阵、TMM、4 个设计下 77 个比较、ashr、主比较联合 BH、PCA 与图表。 |
@@ -20,7 +21,27 @@ bash validation/run_all.sh
 | `network` | WGCNA 软阈值、分块 TOM、模块与性状、剔除样本、固定模块的留一稳定性、hub 筛选、导出与局部重跑。 |
 | `pathways` | 实际 fgsea、GSVA 和 limma，正反比较，通路筛选、合成 KGML/PNG 离线 Pathview 与发表图数据一致性。 |
 
-## v25 合成数据核对结果
+## 在真实 Slurm 作业内核验
+
+`bash validation/run_all.sh` 的 `slurm` 组使用隔离的 Slurm 命令替身和真实 Snakemake，无需队列。发布时另运行 `validation/slurm_live.py`，它需要真实的两节点资源分配、共享文件系统及已安装的核心工具。此测试创建一个新目录，内含两个独立的合成项目，原始数据总量很小。以下命令会占用计算资源，替换分区和路径后从源码目录执行。
+
+```bash
+export PIXI_BIN=/shared/bin/pixi
+sbatch --wait --partition=your_partition --nodes=2 --ntasks-per-node=1 \
+  --cpus-per-task=2 --mem=8G --time=01:00:00 \
+  --output=/shared/work/slurm-v26-check-%j.log <<'JOB'
+#!/bin/bash
+set -euo pipefail
+cd /shared/plant-rnaseq-pipeline
+.pixi/envs/workflow/bin/python -u validation/slurm_live.py /shared/work/new-v26-check
+JOB
+```
+
+- 脚本在第一台分配节点运行本地基线，随后复用同一份分配运行双节点流程，核对实际节点与作业步记录、两节点任务时间重叠、各节点并发 CPU 和内存申请峰值、每一步资源和退出码。
+- 两次都进行严格质控。比较原始计数、TPM、CPM、DESeq2 标准化计数、差异总表、逐比较差异表与 PCA 坐标的文件内容。随后检查双节点原样续跑、切换为本地模式、缺少 PCA 图时仅重新绘制。
+- 本版发布测试使用同一云主机上隔离容器中的真实 Slurm 22.05.8 控制器与两个 slurmd 服务。该环境用于验证调度、错误处理和数值一致性。生产集群的文件系统吞吐、资源隔离、排队时间和物理节点加速比要在实际硬件上测量。
+
+## v26 合成数据核对结果
 
 - 四样本测试把一个样本的双端列互换后，该样本计数从 800 变为 200，与新建项目重算一致。其他三个样本均为 800，BAM 未重建。此数值只适用于测试里的链特异构造。
 - 独立的六样本测试有 1,500 个基因、192,127 对读段。40 个任务完成，原样续跑没有改写分析产物，严格质量检查 54 项通过。预设的 100 个上调、100 个下调均被检出且方向正确，另检出 1 个下调。该结果用于检查流程行为，不能作为实际研究的检出率或误报率估计。

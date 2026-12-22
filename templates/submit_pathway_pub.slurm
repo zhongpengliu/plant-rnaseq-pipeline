@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publication pathway figures (v25 --pathway-pub-only).
+# Publication pathway figures (v26 --pathway-pub-only).
 # Prepare .venv_pathway_pub with scripts/pathway_pub/install_pathway_pub_env.sh.
 # Set the partition and paths, then create <project>/logs before sbatch opens its files.
 # Reads the paired tables under results/pathways/ and saves figures in results/pathways_pub/.

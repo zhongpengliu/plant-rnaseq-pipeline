@@ -1,10 +1,16 @@
-# Plant RNA-seq workflow v25
+# Plant RNA-seq workflow v26
 
 The workflow version is recorded in [VERSION](VERSION). This tree contains the launcher, rules, analysis scripts, templates, lockfile and development checks needed for a standalone Linux x86_64 installation. Start from a clean copy of this release. No earlier checkout, installed environment or private project is required.
 
-## Changes that affect results
+## v26 execution changes
 
-- The new `--core-only` route runs from paired reads through reference preparation, QC, alignment, quantification, MultiQC and DESeq2 without eggNOG databases.
+- The default executor is local. The bundled Slurm executor runs the same rules as single-node steps under one Snakemake controller, with per-node CPU and memory limits, shared-path checks, optional retries and task placement records.
+- Configure the node count and per-node budgets under `slurm` or on the command line. A dry run checks the plan without submitting a job. The batch launcher verifies the configuration digest when the allocation starts.
+- The two backends share the expression model and counts. The scientific behavior described below remains in this release. Keep the locked Snakemake version for the bundled executor.
+
+## Scientific behavior
+
+- The `--core-only` route runs from paired reads through reference preparation, QC, alignment, quantification, MultiQC and DESeq2 without eggNOG databases.
 - Snakemake tracks read roles by sample. Reversing a pair triggers fresh cleaning and alignment for that sample, then regenerates dependent counts. A grouping change alone does not invalidate read cleaning.
 - The complete exon GTF supplies the gene IDs used for counting and representative protein selection. Ambiguous transcript mappings and incompatible eggNOG query IDs stop the run.
 - The sample and model checks enforce unique biological units within a condition, replication, explicit pairing for repeated measures, a full-rank additive design and residual degrees of freedom. Declare continuous covariates explicitly.

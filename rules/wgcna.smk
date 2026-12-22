@@ -36,7 +36,7 @@ if config.get("wgcna", {}).get("enabled", False):
         threads:
             config["resources"]["wgcna_threads"]
         resources:
-            mem_mb=config["resources"]["wgcna_memory_mb"]
+            mem_mb=node_memory(config["resources"]["wgcna_memory_mb"])
         log:
             "logs/wgcna_prepare.log"
         shell:
@@ -92,7 +92,7 @@ if config.get("wgcna", {}).get("enabled", False):
         threads:
             config["resources"]["wgcna_threads"]
         resources:
-            mem_mb=config["resources"]["wgcna_memory_mb"]
+            mem_mb=node_memory(config["resources"]["wgcna_memory_mb"])
         log:
             "logs/wgcna_network.log"
         shell:
@@ -140,7 +140,7 @@ if config.get("wgcna", {}).get("enabled", False):
         threads:
             1
         resources:
-            mem_mb=config["resources"]["wgcna_memory_mb"]
+            mem_mb=node_memory(config["resources"]["wgcna_memory_mb"])
         log:
             "logs/wgcna_traits.log"
         shell:
@@ -172,7 +172,7 @@ if config.get("wgcna", {}).get("enabled", False):
         threads:
             1
         resources:
-            mem_mb=config["resources"]["wgcna_memory_mb"]
+            mem_mb=node_memory(config["resources"]["wgcna_memory_mb"])
         log:
             "logs/wgcna_export.log"
         shell:
@@ -217,7 +217,7 @@ if config.get("wgcna", {}).get("enabled", False):
         threads:
             1
         resources:
-            mem_mb=max(int(config["resources"].get("r_memory_mb", 8192)), 8192)
+            mem_mb=node_memory(max(int(config["resources"].get("r_memory_mb", 8192)), 8192))
         log:
             "logs/wgcna_cytoscape_figures.log"
         shell:

@@ -1,22 +1,29 @@
 """CLI for the plant RNA-seq workflow."""
 import argparse
 from contextlib import nullcontext
-from lib.provenance import record_run, resolve
+import hashlib
+import json
 import os
-import sys
-import math
 from pathlib import Path
+import shlex
 import shutil
+import signal
 import subprocess
+import sys
+
 import yaml
+
+from lib.eggnog_space import require_space
+from lib.execution import add_options, allocation_hosts, resolve_budget, submit
+from lib.provenance import record_run, resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text().strip()
-p = argparse.ArgumentParser(description=f"运行植物 RNA-seq 流程 v{VERSION}；失败后使用同一命令续跑。--pathway-pub-only 在进入 Snakemake 前处理。")
+p = argparse.ArgumentParser(allow_abbrev=False, prog="bash run.sh", description=f"运行植物 RNA-seq 流程 v{VERSION}；失败后使用同一命令续跑。--pathway-pub-only 在进入 Snakemake 前处理。")
 p.add_argument("--config", required=True)
 p.add_argument("--env-root", help=argparse.SUPPRESS)  # 旧参数：pixi 版不再使用，下面给出明确提示
-p.add_argument("--cores", type=int)
-p.add_argument("--memory-gb", type=float)
+add_options(p)
+p.add_argument("--version", action="version", version="v" + VERSION)
 p.add_argument("--dry-run", action="store_true")
 p.add_argument("--force-all", action="store_true")
 mode = p.add_mutually_exclusive_group()
@@ -36,12 +43,18 @@ a = p.parse_args()
 if a.env_root is not None:
     p.error("pixi 版不再使用 --env-root：环境固定在模板目录的 .pixi/ 下，请去掉此参数。")
 cfg_path = Path(a.config).expanduser().resolve()
-with cfg_path.open(encoding="utf-8") as handle:
-    cfg = yaml.safe_load(handle)
-cores = a.cores if a.cores is not None else cfg["resources"]["cores"]
-memory = a.memory_gb if a.memory_gb is not None else cfg["resources"]["total_memory_gb"]
-if type(cores) is not int or cores < 1 or type(memory) not in (float, int) or not math.isfinite(memory) or memory * 1024 < 1:
-    p.error("需要正整数 cores 和至少 1 MiB 的可用内存。")
+content = cfg_path.read_bytes()
+config_digest = hashlib.sha256(content).hexdigest()
+expected = os.environ.pop("PLANT_SUBMITTED_CONFIG_SHA256", None)
+if expected and config_digest != expected:
+    p.error("配置在 Slurm 排队期间发生变化，请重新提交。")
+cfg = yaml.safe_load(content)
+if not isinstance(cfg, dict):
+    p.error("config.yaml 应是一个 YAML 配置表。")
+try:
+    budget = resolve_budget(a, cfg)
+except ValueError as error:
+    p.error(str(error))
 selected = "all"
 if a.core_only:
     selected = "core"
@@ -124,38 +137,36 @@ elif a.wgcna_only or a.wgcna_export_only or a.wgcna_figures_only or a.wgcna_hub_
     selected = ("wgcna-hub" if a.wgcna_hub_only else
                 "wgcna-figures" if a.wgcna_figures_only else
                 "wgcna-export" if a.wgcna_export_only else "wgcna")
-# eggNOG 7 会先把数据库复制到 scratch_dir；启动前确认空间够用，避免复制到一半才失败。
-# 检查放在启动器而不是规则里：改规则的 shell 命令会让已完成的注释被 Snakemake 判定为需要重跑。
-# 已有 eggnog7 注释结果时跳过（--force-all 除外）；dry-run 和不涉及 eggNOG 7 的局部入口也跳过。
-def check_eggnog7_scratch(cfg, project_dir, fail, force_all=False):
-    section = cfg.get("eggnog7") or {}
-    if not section.get("database_dir") or not section.get("scratch_dir"):
-        return
-    if not force_all and (project_dir / "results/annotations/eggnog7/genes.emapper.annotations").is_file():
-        return
-    def resolve(value):
-        path = Path(os.path.expandvars(str(value))).expanduser()
-        return (path if path.is_absolute() else project_dir / path).resolve()
-    database, scratch = resolve(section["database_dir"]), resolve(section["scratch_dir"])
-    # 与 rules/common.smk 的 DB7_FILES 保持一致：即规则实际会复制的文件。
-    names = ["eggnog.db", "eggnog.taxa.db", "eggnog.taxa.db.traverse.pkl", "go-basic.obo"]
-    if section.get("search_method") == "diamond":
-        names += ["eggnog_proteins.dmnd"]
-    else:
-        names += ["mmseqs/" + n for n in ("mmseqs.db", "mmseqs.db.dbtype", "mmseqs.db.index",
-                  "mmseqs.db.lookup", "mmseqs.db.source", "mmseqs.db_h", "mmseqs.db_h.dbtype", "mmseqs.db_h.index")]
-    need = sum((database / n).stat().st_size for n in names if (database / n).is_file())
-    probe = scratch
-    while not probe.exists() and probe != probe.parent:
-        probe = probe.parent
-    free = shutil.disk_usage(probe).free
-    required = int(need * 1.1)  # 多留 10% 给搜索和注释的临时文件
-    if free < required:
-        fail(f"eggnog7.scratch_dir 空间不足：{scratch} 所在磁盘可用 {free / 1e9:.1f} GB，"
-             f"复制数据库约需 {required / 1e9:.1f} GB（库 {need / 1e9:.1f} GB + 10%）。"
-             "请换到更大的节点本地盘，或清理后重试；可用 df -hT 查看。")
-if not a.dry_run and selected in ("all", "eggnog7"):
-    check_eggnog7_scratch(cfg, cfg_path.parent, p.error, a.force_all)
+hosts = []
+if budget.slurm:
+    pixi = shutil.which(os.environ["PIXI_BIN"])
+    if not pixi:
+        p.error("Slurm 作业需要共享的 Pixi 可执行文件。")
+    os.environ["PIXI_BIN"] = str(Path(pixi).absolute())
+    print(budget.describe(), flush=True)
+    batch_cmd = budget.batch_command(cfg_path.parent, a.wait)
+    try:
+        if a.dry_run:
+            print("预检，不提交作业：" + shlex.join(batch_cmd), flush=True)
+        elif not os.environ.get("SLURM_JOB_ID"):
+            raise SystemExit(submit(batch_cmd, ROOT, cfg_path, sys.argv[1:], config_digest))
+        else:
+            hosts = allocation_hosts(budget)
+            print("Slurm 作业 " + os.environ["SLURM_JOB_ID"] + " | " + ", ".join(hosts), flush=True)
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        p.error(str(error))
+
+# 本地模式保留提前检查。多节点运行时主控与 worker 的本地盘可能不同，
+# 真正复制时仍由 eggnog7_annotation 在执行节点上核对一次。
+if not budget.slurm and not a.dry_run and selected in ("all", "eggnog7"):
+    db = cfg.get("eggnog7") or {}
+    if (db.get("database_dir") and db.get("scratch_dir") and
+            (a.force_all or not (cfg_path.parent / "results/annotations/eggnog7/genes.emapper.annotations").is_file())):
+        try:
+            require_space(resolve(cfg_path.parent, db["scratch_dir"]),
+                          resolve(cfg_path.parent, db["database_dir"]), db.get("search_method"))
+        except (ValueError, OSError) as error:
+            p.error(str(error))
 # 交集输出由 Snakemake 管理：已完成再运行会无操作；不完整或 --force-all 时重跑本规则文件。
 # 若输出路径是符号链接、不是目录，或目录里有本规则以外的文件，启动前停止，以免覆盖无关内容。
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
@@ -173,11 +184,17 @@ if selected in ("enrichment", "intersection-enrichment") or (selected == "all" a
                 p.error(problem)
 cmd = ["snakemake", "--snakefile", str(ROOT / "Snakefile"),
        "--configfile", str(cfg_path), "--directory", str(cfg_path.parent),
-       "--cores", str(cores), "--resources", f"mem_mb={int(memory * 1024)}",
+       "--cores", str(budget.cores), "--resources", f"mem_mb={budget.total_mb}",
        "--rerun-incomplete", "--printshellcmds", "--show-failed-logs", "--config",
        f"_config_path={cfg_path}", f"_pixi={os.environ['PIXI_BIN']}",
        f"_pixi_manifest={ROOT / 'pixi.toml'}",
-       f"_memory_budget_mb={int(memory * 1024)}", f"_mode={selected}"]
+       f"_memory_budget_mb={budget.memory_mb}", f"_node_cpus={budget.cpus}",
+       f"_execution={budget.backend}", f"_mode={selected}"]
+if budget.slurm:
+    cmd += ["--max-threads", str(budget.cpus), "--latency-wait", "60",
+            "--profile", "none", "--workflow-profile", "none", "--retries", str(budget.retries)]
+    if not a.dry_run:
+        cmd += ["--executor", "plant-slurm"]
 if a.dry_run:
     cmd.append("--dry-run")
 if a.force_all:
@@ -199,8 +216,29 @@ if selected in ("wgcna", "wgcna-export") and not (cfg.get("wgcna", {}).get("cyto
     allowed = [name for name in allowed if name != "wgcna_cytoscape_figures"]
 if allowed:
     cmd += ["--allowed-rules", "all", *allowed]
-context = nullcontext() if a.dry_run else record_run(ROOT, cfg_path, cfg, selected, cores, memory, a.force_all)
-with context:
-    result = subprocess.run(cmd)
-    if result.returncode:
-        raise SystemExit(result.returncode)
+context = nullcontext() if a.dry_run else record_run(
+    ROOT, cfg_path, cfg, selected, budget.cores, budget.total_mb / 1024,
+    a.force_all, execution=budget.metadata(hosts))
+with context as run_dir:
+    env = os.environ.copy()
+    if budget.slurm and not a.dry_run:
+        plugin_path = str(ROOT / "scripts/executors")
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [plugin_path, env.get("PYTHONPATH")]))
+        env["PLANT_SLURM_CONTEXT"] = json.dumps({
+            "hosts": hosts, "cpus": budget.cpus, "memory_mb": budget.memory_mb,
+            "run_dir": str(run_dir)})
+    with subprocess.Popen(cmd, env=env) as process:
+        # Forward a batch termination request to Snakemake so it can close the
+        # project lock, then mark the run failed even if no more tasks remained.
+        terminated = False
+
+        def terminate(signum, frame):
+            global terminated
+            terminated = True
+            process.terminate()
+
+        if budget.slurm:
+            signal.signal(signal.SIGTERM, terminate)
+        status = process.wait()
+        if terminated or status:
+            raise SystemExit(128 + signal.SIGTERM if terminated else status)

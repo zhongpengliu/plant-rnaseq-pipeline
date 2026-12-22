@@ -46,7 +46,7 @@ class GeneSetLauncherChecks(test_samples.InputChecks):
             cwd=self.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("v25", result.stdout)
+        self.assertIn("v26", result.stdout)
         self.assertIn("--gsea-gsva-only", result.stdout)
         self.assertIn("--wgcna-figures-only", result.stdout)
 

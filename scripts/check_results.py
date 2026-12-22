@@ -1,4 +1,4 @@
-"""Check a completed v25 project without invoking Snakemake."""
+"""Check a completed v26 project without invoking Snakemake."""
 import argparse
 import csv
 import hashlib

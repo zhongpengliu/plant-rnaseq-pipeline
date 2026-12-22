@@ -19,7 +19,7 @@ rule eggnog5_annotation:
     threads:
         config["resources"]["annotation_threads"]
     resources:
-        mem_mb=config["resources"]["eggnog5_memory_mb"]
+        mem_mb=node_memory(config["resources"]["eggnog5_memory_mb"])
     log:
         "logs/eggnog5.log"
     shell:
@@ -64,7 +64,7 @@ rule custom_orgdb:
         source=lambda wc: orgdb_annotation_source(wc.eggnog),
         fallback=lambda wc: ORGDB_SOURCE_FALLBACK[wc.eggnog]
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/{eggnog}.orgdb.log"
     shell:
@@ -125,7 +125,7 @@ rule plot_orgdb:
         settings=ENV_STAMP,
         plotting=config.get("plotting", {})
     resources:
-        mem_mb=config["resources"]["r_memory_mb"]
+        mem_mb=node_memory(config["resources"]["r_memory_mb"])
     log:
         "logs/{eggnog}.orgdb.plot.log"
     shell:
@@ -151,13 +151,15 @@ rule eggnog7_annotation:
     threads:
         eggnog7_rule_threads()
     resources:
-        # mmseqs 默认仍申请全部总预算；可在 resources.eggnog7_mmseqs_* 设置上限。
-        mem_mb=eggnog7_rule_mem_mb()
+        # mmseqs 默认使用整台节点的预算。可在 resources.eggnog7_mmseqs_* 设置上限。
+        mem_mb=node_memory(eggnog7_rule_mem_mb())
     log:
         "logs/eggnog7.log"
     shell:
         """
         mkdir -p results/annotations/eggnog7 logs {config[eggnog7][scratch_dir]:q}
+        # 在真正复制数据库的节点上核对本地可用空间。
+        {sys.executable:q} {ROOT:q}/scripts/lib/eggnog_space.py {config[eggnog7][scratch_dir]:q} {config[eggnog7][database_dir]:q} {config[eggnog7][search_method]:q}
         scratch=$(mktemp -d {config[eggnog7][scratch_dir]:q}/eggnog7.XXXXXX)
         trap 'rm -rf -- "$scratch"' EXIT
         mkdir -p "$scratch/data" "$scratch/work"
